@@ -46,6 +46,7 @@ namespace BTCPayServer.Plugins
         public BuildInfoClass BuildInfo { get; set; }
         public JObject ManifestInfo { get; set; }
         public string Documentation { get; set; }
+        public string Changelog { get; set; }
     }
 
     public record InstalledPluginRequest(string Identifier, string Version);

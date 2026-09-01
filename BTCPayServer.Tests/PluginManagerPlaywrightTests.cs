@@ -1,12 +1,17 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Threading.Tasks;
+using BTCPayServer.Abstractions.Contracts;
 using BTCPayServer.Abstractions.Models;
 using BTCPayServer.Configuration;
 using BTCPayServer.Plugins;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Playwright;
 using Newtonsoft.Json;
 using Xunit;
@@ -21,6 +26,13 @@ public class PluginManagerPlaywrightTests(ITestOutputHelper helper) : UnitTestBa
     private const string PluginIdentifier = "BTCPayServer.Tests.CrashPlugin";
     private const string CrashPath = "/test/crashing-plugin";
     private const string FailureMessage = "Expected runtime failure from the crashing test plugin.";
+    private const string ManagedPluginIdentifier = "BTCPayServer.Tests.InventoryExport";
+    private const string ManagedPluginName = "Inventory Export";
+    private const string ManagedPluginSlug = "inventory-export";
+    private const string ManagedPluginVersion = "1.1.0";
+    private const string ManagedPluginReleaseNotes = "Improve CSV exports for large inventories.\nDocument the release labels.";
+    private const string LongFallbackPluginIdentifier = "BTCPayServer.Tests.PluginWithAnIntentionallyLongFallbackIdentifier";
+    private const string BuilderBaseUrl = "https://review-builder.invalid/team/";
 
     [Fact]
     public async Task ShowsRuntimeFailureForAutomaticallyDisabledPlugin()
@@ -36,19 +48,26 @@ public class PluginManagerPlaywrightTests(ITestOutputHelper helper) : UnitTestBa
         await s.Server.PayTester.RestartAsync();
 
         await s.GoToUrl("/server/plugins");
-        var disabledPlugin = s.Page.Locator("li.list-group-item")
+        var disabledPlugin = s.Page.Locator(".installed-plugins__row")
             .Filter(new LocatorFilterOptions { HasText = PluginIdentifier });
         await Expect(disabledPlugin).ToBeVisibleAsync();
-        await disabledPlugin.Locator(".plugin-failure__summary").ClickAsync();
-        var failure = disabledPlugin.Locator(".plugin-failure");
+        var trigger = disabledPlugin.Locator(".plugin-failure__trigger");
+        await trigger.ClickAsync();
+        var failure = s.Page.GetByRole(AriaRole.Dialog, new() { Name = "Failure details" });
+        await Expect(failure).ToBeVisibleAsync();
         await Expect(failure).ToContainTextAsync("Runtime request");
         await Expect(failure).ToContainTextAsync("Confirmed");
         await Expect(failure).ToContainTextAsync(FailureMessage);
         await Expect(failure.Locator(".plugin-failure__details"))
             .ToContainTextAsync("CrashPlugin");
+        await s.Page.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]);
         var copy = failure.Locator(".plugin-failure__copy");
         await copy.ClickAsync();
         await Expect(copy).ToContainTextAsync("Copied");
+        Assert.Contains(FailureMessage, await s.Page.EvaluateAsync<string>("navigator.clipboard.readText()"));
+        await s.Page.Keyboard.PressAsync("Escape");
+        await Expect(failure).ToBeHiddenAsync();
+        await Expect(trigger).ToBeFocusedAsync();
     }
 
     [Fact]
@@ -63,11 +82,11 @@ public class PluginManagerPlaywrightTests(ITestOutputHelper helper) : UnitTestBa
         await s.SkipWizard();
 
         await s.GoToUrl("/server/plugins");
-        var disabledPlugin = s.Page.Locator("li.list-group-item")
+        var disabledPlugin = s.Page.Locator(".installed-plugins__row")
             .Filter(new LocatorFilterOptions { HasText = PluginIdentifier });
         await Expect(disabledPlugin).ToBeVisibleAsync();
-        await disabledPlugin.Locator(".plugin-failure__summary").ClickAsync();
-        var failure = disabledPlugin.Locator(".plugin-failure");
+        await disabledPlugin.Locator(".plugin-failure__trigger").ClickAsync();
+        var failure = s.Page.GetByRole(AriaRole.Dialog, new() { Name = "Failure details" });
         await Expect(failure).ToContainTextAsync("Plugin validation");
         await Expect(failure).ToContainTextAsync("The plugin version does not match its manifest.");
         await Expect(failure).ToContainTextAsync("Expected 9.9, but loaded 1.2.3");
@@ -86,15 +105,117 @@ public class PluginManagerPlaywrightTests(ITestOutputHelper helper) : UnitTestBa
         await s.SkipWizard();
 
         await s.GoToUrl("/server/plugins");
-        var disabledPlugin = s.Page.Locator("li.list-group-item")
+        var disabledPlugin = s.Page.Locator(".installed-plugins__row")
             .Filter(new LocatorFilterOptions { HasText = PluginIdentifier });
         await Expect(disabledPlugin).ToBeVisibleAsync();
-        await disabledPlugin.Locator(".plugin-failure__summary").ClickAsync();
-        var failure = disabledPlugin.Locator(".plugin-failure");
+        await disabledPlugin.Locator(".plugin-failure__trigger").ClickAsync();
+        var failure = s.Page.GetByRole(AriaRole.Dialog, new() { Name = "Failure details" });
         await Expect(failure).ToContainTextAsync("Plugin discovery");
         await Expect(failure).ToContainTextAsync("The plugin identifier does not match.");
         await Expect(failure).ToContainTextAsync(
             $"Expected {PluginIdentifier}, but found: {assemblyIdentifier}");
+    }
+
+    [Fact]
+    public async Task UpdatesAndCancelsPluginFromReleaseNotesAtMobileWidth()
+    {
+        var publication = new
+        {
+            projectSlug = ManagedPluginSlug,
+            buildId = 1,
+            changelog = ManagedPluginReleaseNotes,
+            manifestInfo = new
+            {
+                identifier = ManagedPluginIdentifier,
+                name = "Remote name must not replace the installed plugin name",
+                version = ManagedPluginVersion
+            }
+        };
+        var publishedVersionJson = JsonConvert.SerializeObject(publication);
+        var updatesJson = JsonConvert.SerializeObject(new[] { publication });
+        // A release published after the page loads must not change the version being scheduled.
+        var newerPublication = publication with
+        {
+            buildId = 2,
+            manifestInfo = publication.manifestInfo with { version = "1.2.0" }
+        };
+        var versionsJson = JsonConvert.SerializeObject(new[] { publication, newerPublication });
+        var versionRoute = $"/team/api/v1/plugins/[{ManagedPluginIdentifier}]/versions/{ManagedPluginVersion}";
+        using var builder = new HttpClient(new TestHttpMessageHandler(request =>
+        {
+            var route = Uri.UnescapeDataString(request.RequestUri!.AbsolutePath);
+            if (request.Method == HttpMethod.Post && route == "/team/api/v1/plugins/updates")
+                return TestHttpMessageHandler.JsonResponse(updatesJson);
+            if (request.Method == HttpMethod.Get && route == $"/team/api/v1/plugins/{ManagedPluginIdentifier}")
+                return TestHttpMessageHandler.JsonResponse(versionsJson);
+            if (request.Method == HttpMethod.Get && route == versionRoute)
+                return TestHttpMessageHandler.JsonResponse(publishedVersionJson);
+            if (request.Method == HttpMethod.Get && route == versionRoute + "/download")
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0x50, 0x4b]) };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }))
+        {
+            BaseAddress = new Uri(BuilderBaseUrl)
+        };
+        await using var s = CreatePlaywrightTester(newDb: true);
+        var pluginDir = Path.Combine(TestUtils.TestDirectory, s.Server.Scope, "pay", "plugins");
+        Directory.CreateDirectory(pluginDir);
+        s.Server.PayTester.PluginDir = pluginDir;
+        s.Server.PayTester.ConfigureServices = services =>
+        {
+            services.AddSingleton<IBTCPayServerPlugin>(
+                new InstalledPluginFixture(ManagedPluginIdentifier, ManagedPluginName, new Version(1, 0, 0)));
+            services.AddSingleton<IBTCPayServerPlugin>(
+                new InstalledPluginFixture(LongFallbackPluginIdentifier, null, new Version(1, 0, 0)));
+            services.RemoveAll<PluginBuilderClient>();
+            services.AddSingleton(new PluginBuilderClient(builder));
+        };
+
+        await s.StartAsync();
+        await s.RegisterNewUser(true);
+        await s.SkipWizard();
+        await s.Page.SetViewportSizeAsync(390, 844);
+        await s.GoToUrl("/server/plugins");
+
+        var rows = s.Page.Locator(".installed-plugins__row");
+        var pluginRow = rows.Filter(new LocatorFilterOptions { HasText = ManagedPluginName });
+        await Expect(rows).ToHaveCountAsync(2);
+        await Expect(pluginRow).ToBeVisibleAsync();
+        await Expect(pluginRow.Locator(".installed-plugins__details-link"))
+            .ToHaveAttributeAsync("href", $"{BuilderBaseUrl}public/plugins/{ManagedPluginSlug}");
+
+        await pluginRow.Locator(".installed-plugins__release-notes-trigger").ClickAsync();
+        var releaseNotes = s.Page.GetByRole(AriaRole.Dialog, new() { Name = "Release notes" });
+        await Expect(releaseNotes).ToContainTextAsync($"Version {ManagedPluginVersion}");
+        await Expect(releaseNotes).ToContainTextAsync(ManagedPluginReleaseNotes);
+        await releaseNotes.GetByRole(AriaRole.Button, new() { Name = "Update", Exact = true }).ClickAsync();
+
+        await Expect(pluginRow).ToContainTextAsync("Update pending");
+        await Expect(pluginRow).ToContainTextAsync(ManagedPluginVersion);
+        var pendingCommand = Assert.Single(PluginManager.GetPendingCommands(pluginDir));
+        Assert.Equal("install", pendingCommand.command);
+        Assert.Equal(ManagedPluginIdentifier, pendingCommand.plugin);
+        var pendingManifest = JsonConvert.DeserializeObject<PluginService.AvailablePlugin>(
+            await File.ReadAllTextAsync(Path.Combine(pluginDir, ManagedPluginIdentifier + ".json")));
+        Assert.Equal(new Version(ManagedPluginVersion), pendingManifest!.Version);
+
+        await pluginRow.GetByRole(AriaRole.Button, new()
+        {
+            Name = $"Cancel pending change: {ManagedPluginName}",
+            Exact = true
+        }).ClickAsync();
+        await Expect(pluginRow).Not.ToContainTextAsync("Update pending");
+        await Expect(pluginRow.Locator(".installed-plugins__release-notes-trigger")).ToBeVisibleAsync();
+        Assert.Empty(PluginManager.GetPendingCommands(pluginDir));
+        Assert.False(File.Exists(Path.Combine(pluginDir, ManagedPluginIdentifier + PluginManager.BTCPayPluginSuffix)));
+        Assert.False(File.Exists(Path.Combine(pluginDir, ManagedPluginIdentifier + ".json")));
+
+        var fallbackRow = rows.Filter(new LocatorFilterOptions { HasText = LongFallbackPluginIdentifier });
+        await Expect(fallbackRow).ToBeVisibleAsync();
+        var pageWidths = await s.Page.EvaluateAsync<int[]>(
+            "() => [document.documentElement.clientWidth, document.documentElement.scrollWidth]");
+        Assert.True(pageWidths[1] <= pageWidths[0],
+            $"The installed plugins page overflowed horizontally ({pageWidths[1]}px > {pageWidths[0]}px).");
     }
 
     private static async Task InstallCrashPlugin(
@@ -161,5 +282,14 @@ public class PluginManagerPlaywrightTests(ITestOutputHelper helper) : UnitTestBa
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var result = compilation.Emit(assemblyPath);
         Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
+    }
+
+    private sealed class InstalledPluginFixture(string identifier, string name, Version version)
+        : BaseBTCPayServerPlugin
+    {
+        public override string Identifier => identifier;
+        public override string Name => name;
+        public override Version Version => version;
+        public override string Description => name ?? identifier;
     }
 }

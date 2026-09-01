@@ -616,19 +616,28 @@ namespace BTCPayServer.Plugins
 
         public static void CancelCommands(string pluginDir, string plugin)
         {
-            var cmds = GetPendingCommands(pluginDir).Where(tuple =>
+            var pendingCommands = GetPendingCommands(pluginDir);
+            var cancelledPluginNames = pendingCommands
+                .Where(tuple => tuple.plugin.Equals(plugin, StringComparison.InvariantCultureIgnoreCase))
+                .Select(tuple => tuple.plugin)
+                .Append(plugin)
+                .Distinct(StringComparer.Ordinal);
+            var remainingCommands = pendingCommands.Where(tuple =>
                 !tuple.plugin.Equals(plugin, StringComparison.InvariantCultureIgnoreCase)).ToArray();
-            AssertSafeName(pluginDir, plugin);
-            if (File.Exists(Path.Join(pluginDir, plugin + BTCPayPluginSuffix)))
+
+            foreach (var cancelledPluginName in cancelledPluginNames)
             {
-                File.Delete(Path.Join(pluginDir, plugin + BTCPayPluginSuffix));
+                AssertSafeName(pluginDir, cancelledPluginName);
+                var pluginFile = Path.Join(pluginDir, cancelledPluginName + BTCPayPluginSuffix);
+                if (File.Exists(pluginFile))
+                    File.Delete(pluginFile);
+                var manifestFile = Path.Join(pluginDir, cancelledPluginName + ".json");
+                if (File.Exists(manifestFile))
+                    File.Delete(manifestFile);
             }
-            if (File.Exists(Path.Join(pluginDir, plugin + ".json")))
-            {
-                File.Delete(Path.Join(pluginDir, plugin + ".json"));
-            }
+
             File.Delete(Path.Join(pluginDir, "commands"));
-            QueueCommands(pluginDir, cmds);
+            QueueCommands(pluginDir, remainingCommands);
         }
 
         private static void AssertSafeName(string pluginDir, string plugin)

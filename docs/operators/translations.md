@@ -13,12 +13,6 @@ translatable, and new releases can introduce untranslated text.
 Open **Server Settings > Translations** to manage the installed and available
 languages. This page requires server-administrator permission.
 
-Earlier releases called translations **Dictionaries**. Some screenshots below
-retain that older label and layout; use the current **Translations** labels and
-actions described in the text.
-
-![Translation list in an earlier release](./img/Translations/01_Translation.png)
-
 ## Language packs
 
 Community language packs provide maintained translations without requiring a
@@ -70,13 +64,9 @@ Create a custom translation when a community pack is unavailable:
 3. Select **Create**, then edit the original JSON in **Translations**.
 4. Save the translation and select it from the installed-language list.
 
-Custom dictionaries start with built-in defaults; they do not inherit from other
-dictionaries. Their original strings, language metadata, and overrides are editable.
+Custom dictionaries start with built-in defaults. Their original strings,
+language metadata, and overrides are editable.
 **Save** saves both JSON tabs and metadata together; invalid JSON prevents all changes.
-
-![Creating a translation in an earlier release](./img/Translations/02_Translation.png)
-
-![New translation editor](./img/Translations/03_Translation_creation.png)
 
 The editor stores source strings as keys and translated strings as values:
 
@@ -86,16 +76,8 @@ The editor stores source strings as keys and translated strings as values:
 }
 ```
 
-![Translation JSON](./img/Translations/04_Translation_dictionary.png)
-
-![Editing a translated string](./img/Translations/05_Translation_Add_Role_To_Yoruba.png)
-
 Preserve placeholders such as `{0}` and `{1}`, intentional HTML, and valid JSON
 escaping. Invalid JSON produces a syntax error.
-
-![Selecting a saved translation in an earlier release](./img/Translations/06_Translation_Saved_Dictionary.png)
-
-![Translated interface text](./img/Translations/07_Translation_Validation.png)
 
 ## Updating and removing translations
 
@@ -109,17 +91,6 @@ You cannot uninstall the server-wide selected translation. Select another server
 language first. Uninstalling also permanently deletes its local overrides;
 reinstalling starts without them.
 
-### Upgrading fallback-based custom translations
-
-Existing dictionaries keep their names, current translations, language codes,
-text directions, and selections when configurable fallback is removed. They become
-independent snapshots and no longer inherit changes from their former parent.
-Built-in defaults remain available for missing strings.
-
-Corrections are not automatically moved into the former parent's overrides,
-because doing so would change wording for other users. To share corrections with
-everyone selecting a community pack, add them to that pack's **Overrides** instead.
-
 ## Tips for effective translations
 
 - Keep terminology consistent across related pages and actions.
@@ -128,7 +99,7 @@ everyone selecting a community pack, add them to that pack's **Overrides** inste
 - Test sign-in, navigation, store administration, and server administration
   after a substantial change.
 - Review custom translations after BTCPay Server updates because new interface
-  strings can fall back to English.
+  strings may appear in English.
 - Contribute generally useful work to
   [`btcpayserver-translator`](https://github.com/btcpayserver/btcpayserver-translator)
   so other operators can install it as a community pack.

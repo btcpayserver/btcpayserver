@@ -14,9 +14,8 @@ public class ListTranslationsViewModel
         public string MaintainerHandle { get; set; }
         public string MaintainerUrl { get; set; }
         public DateTimeOffset? LastUpdated { get; set; }
-        public string Fallback { get; set; }
+        public bool HasOverrides { get; set; }
         public string Source { get; set; }
-        public bool Editable { get; set; }
         public bool IsDeletable { get; set; }
         public bool IsSelected { get; set; }
         public bool UpdateAvailable { get; set; }

@@ -453,7 +453,7 @@ namespace BTCPayServer.Tests
 
         [Fact(Timeout = TestTimeout)]
         [Trait("Playwright", "Playwright")]
-        public async Task LanguagePack_IsNotEditable_AndCanBeUninstalled_WithFallbackProtection()
+        public async Task CanOverrideLanguagePackAndUninstallIt()
         {
             await using var tester = CreatePlaywrightTester(newDb: true);
             await tester.StartAsync();
@@ -462,34 +462,57 @@ namespace BTCPayServer.Tests
 
             var factory = tester.Server.PayTester.GetService<ApplicationDbContextFactory>();
             var db = factory.CreateContext().Database.GetDbConnection();
-            await db.ExecuteAsync("INSERT INTO lang_dictionaries VALUES ('French', 'English', 'LanguagePack')");
-            await db.ExecuteAsync("INSERT INTO lang_dictionaries VALUES ('FrenchCustom', 'French', 'Custom')");
-            await db.ExecuteAsync("INSERT INTO lang_dictionaries VALUES ('German', 'English', 'LanguagePack')");
+            var localizer = tester.Server.PayTester.GetService<LocalizerService>();
+            await localizer.SaveLanguagePack("French", Translations.CreateFromJson("""{"Password":"Published password"}"""), "sha", new("fr"));
 
+            ILocator InstalledRow(string name) => tester.Page.Locator(".installed-languages__row").Filter(new()
+            {
+                Has = tester.Page.GetByText(name, new() { Exact = true })
+            });
             await tester.GoToServer(Views.Server.ServerNavPages.Translations);
-            await tester.Page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
-
-            await Expect(tester.Page.Locator("#Delete-French")).ToBeVisibleAsync();
-            await Expect(tester.Page.Locator("#Delete-German")).ToBeVisibleAsync();
-
-            await Expect(tester.Page.Locator("a[href='/server/translations/French']")).ToHaveCountAsync(0);
-
-            await tester.Page.Locator("#Delete-French").ClickAsync();
-            await tester.Page.Locator("#ConfirmInput").FillAsync("Delete");
-            await tester.Page.Locator("#ConfirmContinue").ClickAsync();
-
-            var fallbackAlert = await tester.FindAlertMessage(StatusMessageModel.StatusSeverity.Error);
-            Assert.Contains("Translation French cannot be uninstalled because it is used as fallback by: FrenchCustom", await fallbackAlert.TextContentAsync());
-
-            await tester.Page.Locator("#Delete-German").ClickAsync();
+            await Expect(InstalledRow("French").Locator(".installed-languages__name a")).ToHaveCountAsync(0);
+            await Expect(InstalledRow("French").Locator(".installed-languages__edit")).ToHaveTextAsync("Edit");
+            await Expect(InstalledRow("French").Locator(".installed-languages__uninstall")).ToBeVisibleAsync();
+            await InstalledRow("French").Locator(".installed-languages__select").ClickAsync();
+            await InstalledRow("French").Locator(".installed-languages__edit").ClickAsync();
+            var originals = tester.Page.Locator(".translation-editor__translations");
+            var overrides = tester.Page.Locator(".translation-editor__overrides");
+            await Expect(originals).Not.ToBeEditableAsync();
+            Assert.Equal("Published password", JsonParser.ParseObject(await originals.InputValueAsync())["Password"]);
+            await tester.Page.Locator(".translation-editor__overrides-tab").ClickAsync();
+            await Expect(overrides).ToHaveValueAsync("{}");
+            await overrides.FillAsync("""{"Password":"Local password","Additional key":"Local addition"}""");
+            await tester.Page.Locator(".translation-editor__translations-tab").ClickAsync();
+            await tester.Page.Locator(".translation-editor__overrides-tab").ClickAsync();
+            await Expect(overrides).ToHaveValueAsync("""{"Password":"Local password","Additional key":"Local addition"}""");
+            // Even a forged original must not modify a source-managed dictionary.
+            await originals.EvaluateAsync("element => element.value = '{\"Password\":\"Forged password\"}'");
+            await tester.ClickPagePrimary();
+            Assert.Equal("Published password", (await localizer.GetTranslations("French")).Originals["Password"]);
+            var login = await tester.Browser.NewPageAsync();
+            await login.GotoAsync(new Uri(tester.ServerUri, "login").ToString());
+            await Expect(login.Locator("label[for='Password']")).ToHaveTextAsync("Local password");
+            await InstalledRow("French").Locator(".installed-languages__edit").ClickAsync();
+            await Expect(originals).ToContainTextAsync("Published password");
+            await tester.Page.Locator(".translation-editor__overrides-tab").ClickAsync();
+            await Expect(tester.Page.Locator(".translation-editor__overrides-tab")).ToHaveAttributeAsync("aria-selected", "true");
+            await Expect(tester.Page.Locator(".translation-editor__translations-tab")).ToHaveAttributeAsync("aria-selected", "false");
+            await Expect(originals).Not.ToBeVisibleAsync();
+            Assert.Equal(2, JsonParser.ParseObject(await overrides.InputValueAsync()).Count);
+            await tester.Page.Locator(".translation-editor").EvaluateAsync(
+                "element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished))");
+            await tester.TakeScreenshot("translation-overrides.png");
+            await tester.GoToServer(Views.Server.ServerNavPages.Translations);
+            await InstalledRow("English").Locator(".installed-languages__select").ClickAsync();
+            await InstalledRow("French").Locator(".installed-languages__uninstall").ClickAsync();
+            await Expect(tester.Page.Locator("#ConfirmModal")).ToContainTextAsync("all its local overrides");
             await tester.Page.Locator("#ConfirmInput").FillAsync("Delete");
             await tester.Page.Locator("#ConfirmContinue").ClickAsync();
 
             var successAlert = await tester.FindAlertMessage();
-            Assert.Contains("Translation German deleted", await successAlert.TextContentAsync());
-
-            var german = await db.QueryFirstOrDefaultAsync("SELECT 1 FROM lang_dictionaries WHERE dict_id='German'");
-            Assert.Null(german);
+            Assert.Contains("Translation French deleted", await successAlert.TextContentAsync());
+            Assert.Null(await localizer.GetTranslation("French"));
+            Assert.Equal(0, await db.ExecuteScalarAsync<int>("SELECT count(*) FROM lang_translation_overrides WHERE dict_id='French'"));
         }
 
         [Fact(Timeout = TestTimeout)]
@@ -502,8 +525,7 @@ namespace BTCPayServer.Tests
             var factory = tester.PayTester.GetService<ApplicationDbContextFactory>();
             var db = factory.CreateContext().Database.GetDbConnection();
 
-            TestLogs.LogInformation("French fallback to english");
-            await db.ExecuteAsync("INSERT INTO lang_dictionaries VALUES ('French', 'English', NULL)");
+            await localizer.CreateTranslation("French", "Custom");
 
             async Task SetTranslation(string translationId, (string Sentence, string Translation)[] translations)
             {
@@ -514,41 +536,30 @@ namespace BTCPayServer.Tests
             }
             async Task AssertTranslations(string translationId, (string Sentence, string Expected)[] expectations)
             {
-                var all = await db.QueryAsync<(string sentence, string translation)>("SELECT sentence, translation from translations WHERE dict_id=@dictId", new { dictId = translationId });
+                var all = (await localizer.GetTranslations(translationId)).Translations;
                 foreach (var expectation in expectations)
                 {
                     if (expectation.Expected is not null)
-                        Assert.Equal(expectation.Expected, all.Single(a => a.sentence == expectation.Sentence).translation);
+                        Assert.Equal(expectation.Expected, all[expectation.Sentence]);
                     else
-                        Assert.DoesNotContain(all, a => a.sentence == expectation.Sentence);
+                        Assert.Null(all[expectation.Sentence]);
                 }
             }
 
-            await SetTranslation("English",
-                [
-                    ("Hello", "Hello"),
-                    ("Goodbye", "Goodbye"),
-                    ("Good afternoon", "Good afternoon")
-                ]);
             await SetTranslation("French",
                 [
                     ("Hello", "Salut"),
                     ("Good afternoon", "Bonne aprem")
                 ]);
 
-            TestLogs.LogInformation("French should override Hello and Good afternoon, but not Goodbye");
+            TestLogs.LogInformation("Custom translations are stored independently");
             await AssertTranslations("French",
                 [("Hello", "Salut"),
                 ("Good afternoon", "Bonne aprem"),
-                ("Goodbye", "Goodbye"),
-                ("lol", null)]);
-            await AssertTranslations("English",
-                [("Hello", "Hello"),
-                ("Good afternoon", "Good afternoon"),
-                ("Goodbye", "Goodbye"),
+                ("Goodbye", null),
                 ("lol", null)]);
 
-            TestLogs.LogInformation("Can use fallback by setting null to a sentence");
+            TestLogs.LogInformation("An omitted or null original returns to defaults");
             await SetTranslation("French",
                 [
                     ("Good afternoon", "Bonne aprem"),
@@ -556,35 +567,23 @@ namespace BTCPayServer.Tests
                     ("Hello", null)
                 ]);
             await AssertTranslations("French",
-                [("Hello", "Hello"),
+                [("Hello", null),
                 ("Good afternoon", "Bonne aprem"),
                 ("Goodbye", "Goodbye"),
                 ("lol", null)]);
 
-            TestLogs.LogInformation("Can use fallback by setting same as fallback to a sentence");
+            TestLogs.LogInformation("Saving replaces the previous set of original strings");
             await SetTranslation("French",
                 [
                     ("Good afternoon", "Good afternoon")
                 ]);
             await AssertTranslations("French",
-                [("Hello", "Hello"),
-                ("Good afternoon", "Good afternoon"),
-                ("Goodbye", "Goodbye"),
-                ("lol", null)]);
-
-            await SetTranslation("English",
-                [
-                    ("Hello", null as string),
-                    ("Good afternoon", "Good afternoon"),
-                    ("Goodbye", "Goodbye")
-                ]);
-            await AssertTranslations("French",
                 [("Hello", null),
                 ("Good afternoon", "Good afternoon"),
-                ("Goodbye", "Goodbye"),
+                ("Goodbye", null),
                 ("lol", null)]);
+
             await db.ExecuteAsync("DELETE FROM lang_dictionaries WHERE dict_id='French'");
-            await db.ExecuteAsync("DELETE FROM lang_dictionaries WHERE dict_id='English'");
         }
 
         [Fact(Timeout = TestTimeout)]
@@ -597,7 +596,7 @@ namespace BTCPayServer.Tests
             var factory = tester.PayTester.GetService<ApplicationDbContextFactory>();
             var db = factory.CreateContext().Database.GetDbConnection();
 
-            await db.ExecuteAsync("INSERT INTO lang_dictionaries VALUES ('Arabic', 'English', 'LanguagePack')");
+            await localizer.CreateTranslation("Arabic", "LanguagePack");
 
             await localizer.UpdateMetadata("Arabic", "sha-ar", new(Rtl: true));
 
@@ -624,9 +623,9 @@ namespace BTCPayServer.Tests
         {
             var translations = new[]
             {
-                new LocalizerService.Translation("Spanish", null, "Default", new JObject()),
-                new LocalizerService.Translation("English", null, "Default", new JObject()),
-                new LocalizerService.Translation("Deutsch", "English", "Custom", new JObject()),
+                new LocalizerService.Translation("Spanish", "Default", new JObject()),
+                new LocalizerService.Translation("English", "Default", new JObject()),
+                new LocalizerService.Translation("Deutsch", "Custom", new JObject()),
             };
             var items = LocalizerService.ToSelectListItems(translations);
             Assert.Equal(new[] { "Deutsch", "English", "Spanish" }, items.Select(i => i.Value));
@@ -640,8 +639,8 @@ namespace BTCPayServer.Tests
         {
             var installed = new[]
             {
-                new LocalizerService.Translation("English", null, "Default", new JObject()),
-                new LocalizerService.Translation("Cypherpunk", "English", "File", new JObject()),
+                new LocalizerService.Translation("English", "Default", new JObject()),
+                new LocalizerService.Translation("Cypherpunk", "File", new JObject()),
             };
             Assert.True(LocalizerService.IsInstalledTranslation("Cypherpunk", installed));
             Assert.False(LocalizerService.IsInstalledTranslation("Klingon", installed));
@@ -656,8 +655,7 @@ namespace BTCPayServer.Tests
             using var tester = CreateServerTester(newDb: true);
             await tester.StartAsync();
             var localizer = tester.PayTester.GetService<LocalizerService>();
-            var db = tester.PayTester.GetService<ApplicationDbContextFactory>().CreateContext().Database.GetDbConnection();
-            await db.ExecuteAsync("INSERT INTO lang_dictionaries VALUES ('French', 'English', 'Custom')");
+            await localizer.CreateTranslation("French", "Custom");
 
             async Task SetHello(string value)
             {
@@ -717,14 +715,14 @@ namespace BTCPayServer.Tests
             var reloaded = await localizer.GetUserTranslations("French");
             Assert.NotSame(french, reloaded);
             Assert.Equal("Bonjour", Hello(reloaded!.Translations));
-            TestLogs.LogInformation("Editing a parent language drops cached children");
-            await db.ExecuteAsync("INSERT INTO lang_dictionaries VALUES ('Quebecois', 'French', 'Custom')");
+            TestLogs.LogInformation("Other dictionaries do not inherit local changes");
+            await localizer.CreateTranslation("Quebecois", "Custom");
             var quebec = await localizer.GetUserTranslations("Quebecois");
-            Assert.Equal("Bonjour", quebec!.Translations["Hello"]);
+            Assert.Null(quebec!.Translations["Hello"]);
             await SetHello("Allo");
             var quebecAgain = await localizer.GetUserTranslations("Quebecois");
             Assert.NotSame(quebec, quebecAgain);
-            Assert.Equal("Allo", quebecAgain!.Translations["Hello"]);
+            Assert.Null(quebecAgain!.Translations["Hello"]);
             await localizer.DeleteTranslation("Quebecois");
 
             TestLogs.LogInformation("Removing the language falls back to the server language");
@@ -739,8 +737,7 @@ namespace BTCPayServer.Tests
             await tester.StartAsync();
             var localizer = tester.PayTester.GetService<LocalizerService>();
             var accessor = tester.PayTester.GetService<TranslationsAccessor>();
-            var db = tester.PayTester.GetService<ApplicationDbContextFactory>().CreateContext().Database.GetDbConnection();
-            await db.ExecuteAsync("INSERT INTO lang_dictionaries VALUES ('French', 'English', 'Custom')");
+            await localizer.CreateTranslation("French", "Custom");
             var dict = await localizer.GetTranslation("French");
             const string amountError = "Please provide an amount greater than 0";
             await localizer.Save(dict!, new Translations(new[]
@@ -969,6 +966,15 @@ namespace BTCPayServer.Tests
             await tester.GoToProfile();
             await Expect(tester.Page.Locator("body")).ToContainTextAsync("Tweak your profile");
             await Expect(tester.Page.Locator("#LangTranslation")).ToHaveValueAsync("English (Custom)");
+
+            // Correct an already-selected dictionary without changing the account's choice.
+            await tester.GoToUrl("/server/translations/English%20%28Custom%29");
+            await tester.Page.Locator(".translation-editor__overrides-tab").ClickAsync();
+            await tester.Page.Locator(".translation-editor__overrides").FillAsync("""{"Update your account":"Corrected profile"}""");
+            await tester.ClickPagePrimary();
+            await tester.GoToProfile();
+            await Expect(tester.Page.Locator("body")).ToContainTextAsync("Corrected profile");
+            await Expect(tester.Page.Locator("#LangTranslation")).ToHaveValueAsync("English (Custom)");
         }
 
         [Fact(Timeout = TestTimeout)]
@@ -988,8 +994,7 @@ namespace BTCPayServer.Tests
             });
 
             var localizer = tester.PayTester.GetService<LocalizerService>();
-            var db = tester.PayTester.GetService<ApplicationDbContextFactory>().CreateContext().Database.GetDbConnection();
-            await db.ExecuteAsync("INSERT INTO lang_dictionaries VALUES ('French', 'English', 'Custom')");
+            await localizer.CreateTranslation("French", "Custom");
             var dict = await localizer.GetTranslation("French");
             await localizer.Save(dict!, new Translations(new[]
             {
@@ -1008,6 +1013,10 @@ namespace BTCPayServer.Tests
             };
             var canonicalPage = await http.GetStringAsync($"i/{invoice.Id}");
             Assert.Contains("Fourni par", canonicalPage);
+            await localizer.SaveOverrides(dict!, Translations.CreateFromJson("""{"Powered by":"Local checkout correction"}"""));
+            var correctedPage = await http.GetStringAsync($"i/{invoice.Id}");
+            Assert.Contains("Local checkout correction", correctedPage);
+            Assert.DoesNotContain("Fourni par", correctedPage);
         }
 
         [Fact(Timeout = TestTimeout)]
@@ -1018,8 +1027,7 @@ namespace BTCPayServer.Tests
             await tester.StartAsync();
             var localizer = tester.PayTester.GetService<LocalizerService>();
             var accessor = tester.PayTester.GetService<TranslationsAccessor>();
-            var db = tester.PayTester.GetService<ApplicationDbContextFactory>().CreateContext().Database.GetDbConnection();
-            await db.ExecuteAsync("INSERT INTO lang_dictionaries VALUES ('French', 'English', 'Custom')");
+            await localizer.CreateTranslation("French", "Custom");
             var dict = await localizer.GetTranslation("French");
             await localizer.Save(dict!, new Translations(new[]
             {

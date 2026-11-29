@@ -6,13 +6,14 @@ Server administrators can select a server-wide language for the BTCPay Server
 interface. This affects the backend and shared account pages, including sign-in
 pages. Checkout language settings are separate.
 
-Translations use English as their ultimate fallback. Not every interface string
-is translatable, and new releases can introduce untranslated text.
+Missing translations use built-in English and plugin defaults. Local corrections
+to English do not affect other dictionaries. Not every interface string is
+translatable, and new releases can introduce untranslated text.
 
 Open **Server Settings > Translations** to manage the installed and available
 languages. This page requires server-administrator permission.
 
-Earlier releases called translations **Dictionaries**. The screenshots below
+Earlier releases called translations **Dictionaries**. Some screenshots below
 retain that older label and layout; use the current **Translations** labels and
 actions described in the text.
 
@@ -40,24 +41,42 @@ repository. The server needs outbound HTTPS access to
 service is unavailable, the page shows installed languages but cannot list the
 available packs.
 
+## Local corrections
+
+To correct an installed language, select **Edit** in its **Actions** column under
+**Installed languages**:
+
+1. Find the source string's key in the **Translations** tab. This shows original
+   translations, including defaults, without local overrides.
+2. Switch to **Overrides** and add that key with the corrected text. This tab
+   contains only local corrections and additional strings, not the whole dictionary.
+3. Select **Save**. Corrections apply wherever that dictionary is selected on this
+   server, including existing account and store selections. Nobody needs to select
+   a different language.
+
+Language-pack originals are read-only, as are built-in English and file-loaded
+originals. Pack and file updates preserve their overrides. To reset a correction,
+remove its entry, clear its value, or set it equal to the original and save.
+
+![Local translation overrides](./img/Translations/08_Translation_overrides.png)
+
 ## Translating BTCPay Server
 
-Create a custom translation when a community pack is unavailable or when the
-server needs local wording:
+Create a custom translation when a community pack is unavailable:
 
 1. Select **Create**.
-2. Enter a name and choose an installed fallback language.
-3. Select **Create**, then edit the translation JSON.
+2. Enter a name and, optionally, a language code and text direction. Defaults
+   are `en` and left-to-right.
+3. Select **Create**, then edit the original JSON in **Translations**.
 4. Save the translation and select it from the installed-language list.
+
+Custom dictionaries start with built-in defaults; they do not inherit from other
+dictionaries. Their original strings, language metadata, and overrides are editable.
+**Save** saves both JSON tabs and metadata together; invalid JSON prevents all changes.
 
 ![Creating a translation in an earlier release](./img/Translations/02_Translation.png)
 
 ![New translation editor](./img/Translations/03_Translation_creation.png)
-
-To customize a community pack, create a custom translation and choose that pack
-as its fallback. Installed community packs cannot be edited directly. This
-keeps local overrides separate while allowing non-overridden strings to receive
-upstream updates.
 
 The editor stores source strings as keys and translated strings as values:
 
@@ -72,9 +91,7 @@ The editor stores source strings as keys and translated strings as values:
 ![Editing a translated string](./img/Translations/05_Translation_Add_Role_To_Yoruba.png)
 
 Preserve placeholders such as `{0}` and `{1}`, intentional HTML, and valid JSON
-escaping. Invalid JSON produces a syntax error. Removing an override, or making
-it equal to its fallback value, causes that string to inherit from the fallback
-translation.
+escaping. Invalid JSON produces a syntax error.
 
 ![Selecting a saved translation in an earlier release](./img/Translations/06_Translation_Saved_Dictionary.png)
 
@@ -84,11 +101,24 @@ translation.
 
 An **Update** action appears when an installed community pack has changed
 upstream. Review important workflows after updating because wording and
-available source strings can change between releases.
+available source strings can change between releases. Overrides remain active
+until explicitly reset, even if an update supplies the same text; redundant
+overrides are removed on the next editor save, not during updates.
 
-You cannot uninstall the active translation or a translation used as another
-translation's fallback. Select another backend language or remove the dependent
-custom translation first.
+You cannot uninstall the server-wide selected translation. Select another server
+language first. Uninstalling also permanently deletes its local overrides;
+reinstalling starts without them.
+
+### Upgrading fallback-based custom translations
+
+Existing dictionaries keep their names, current translations, language codes,
+text directions, and selections when configurable fallback is removed. They become
+independent snapshots and no longer inherit changes from their former parent.
+Built-in defaults remain available for missing strings.
+
+Corrections are not automatically moved into the former parent's overrides,
+because doing so would change wording for other users. To share corrections with
+everyone selecting a community pack, add them to that pack's **Overrides** instead.
 
 ## Tips for effective translations
 

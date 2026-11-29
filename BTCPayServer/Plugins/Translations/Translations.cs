@@ -16,12 +16,12 @@ namespace BTCPayServer.Plugins.Translations
             public record Added(string Key, string Value) : Diff(Key);
             public record Modified(string Key, string NewValue, string OldValue) : Diff(Key);
         }
-        public static bool TryCreateFromJson(string text, [MaybeNullWhen(false)] out Translations translations)
+        public static bool TryCreateFromJson(string text, [MaybeNullWhen(false)] out Translations translations, bool useSourceForEmptyValues = true)
         {
             translations = null;
             try
             {
-                translations = CreateFromJson(text);
+                translations = CreateFromJson(text, useSourceForEmptyValues);
                 return true;
             }
             catch
@@ -30,14 +30,14 @@ namespace BTCPayServer.Plugins.Translations
             }
         }
 
-        public static Translations CreateFromJson(string text)
+        public static Translations CreateFromJson(string text, bool useSourceForEmptyValues = true)
         {
             text = (text ?? "{}");
             var translations = new List<(string key, string? value)>();
             foreach (var prop in JsonParser.ParseObject(text).Properties())
             {
                 var v = prop.Value.Value<string>();
-                if (string.IsNullOrEmpty(v))
+                if (useSourceForEmptyValues && string.IsNullOrEmpty(v))
                     translations.Add((prop.Name, prop.Name));
                 else
                     translations.Add((prop.Name, v));

@@ -33,8 +33,8 @@ namespace BTCPayServer.Plugins.Translations
         IEnumerable<IDefaultTranslationProvider> defaultTranslationProviders,
         IMemoryCache memoryCache)
     {
-        public record LoadedTranslations(Translations Translations, Translations Fallback, string LangName, LanguageMetadata LanguageMetadata);
-        LoadedTranslations _LoadedTranslations = new(Translations.Default, Translations.Default, Translations.DefaultLanguage, new("en", false));
+        public record LoadedTranslations(Translations Translations, Translations Originals, Translations Overrides, string LangName, LanguageMetadata LanguageMetadata);
+        LoadedTranslations _LoadedTranslations = new(Translations.Default, Translations.Default, new Translations([]), Translations.DefaultLanguage, new("en", false));
         readonly object _loadLock = new();
         long _loadGeneration;
 
@@ -123,36 +123,13 @@ namespace BTCPayServer.Plugins.Translations
         async Task RefreshTranslations()
         {
             InvalidateUserTranslations();
-            // The server translation can itself inherit from the changed dictionary.
             await Load();
         }
 
-        static IEnumerable<Translation> FallbackChain(string? name, Translation[] dictionaries)
+        public static LanguageMetadata ResolveMetadata(string? translationName, Translation[] dictionaries)
         {
-            var byName = dictionaries.ToDictionary(t => t.TranslationName);
-            var visited = new HashSet<string>();
-            while (name is not null && visited.Add(name) && byName.TryGetValue(name, out var dictionary))
-            {
-                yield return dictionary;
-                name = dictionary.Fallback;
-            }
-        }
-
-        // Resolved metadata always has a language code and direction.
-        public static LanguageMetadata ResolveMetadata(string? translationName, Translation[] dictionaries) =>
-            ResolveMetadata(FallbackChain(translationName, dictionaries));
-
-        static LanguageMetadata ResolveMetadata(IEnumerable<Translation> chain)
-        {
-            string? code = null;
-            bool? rtl = null;
-            foreach (var dictionary in chain)
-            {
-                var metadata = dictionary.LanguageMetadata;
-                code ??= string.IsNullOrWhiteSpace(metadata.Code) ? null : metadata.Code.Trim();
-                rtl ??= metadata.Rtl;
-            }
-            return new LanguageMetadata(code ?? "en", rtl ?? false);
+            var metadata = dictionaries.FirstOrDefault(t => t.TranslationName == translationName)?.LanguageMetadata;
+            return new LanguageMetadata(string.IsNullOrWhiteSpace(metadata?.Code) ? "en" : metadata.Code.Trim(), metadata?.Rtl ?? false);
         }
 
         public async Task<LoadedTranslations> GetTranslations(string? translationName)
@@ -164,13 +141,21 @@ namespace BTCPayServer.Plugins.Translations
         async Task<LoadedTranslations> GetTranslations(string? translationName, DbConnection conn, DbTransaction? transaction = null)
         {
             translationName = string.IsNullOrEmpty(translationName) ? Translations.DefaultLanguage : translationName;
-            var chain = FallbackChain(translationName, await GetTranslations(conn, transaction)).ToArray();
-            var metadata = ResolveMetadata(chain);
-            // Traverse locally rather than using the recursive SQL view, which
-            // cannot terminate if a malformed dictionary chain contains a cycle.
-            var all = (await conn.QueryAsync<(string dict_id, string sentence, string? translation)>(
-                "SELECT dict_id, sentence, translation FROM lang_translations WHERE dict_id=ANY(@names)",
-                new { names = chain.Select(t => t.TranslationName).ToArray() }, transaction)).ToLookup(t => t.dict_id);
+            var metadata = ResolveMetadata(translationName, await GetTranslations(conn, transaction));
+            var defaults = await GetDefaultTranslations();
+            var originals = new Translations(
+                await conn.QueryAsync<KeyValuePair<string, string?>>(
+                    "SELECT sentence AS key, translation AS value FROM lang_translations WHERE dict_id=@translationName",
+                    new { translationName }, transaction), defaults);
+            var overrides = new Translations(
+                await conn.QueryAsync<KeyValuePair<string, string?>>(
+                    "SELECT sentence AS key, translation AS value FROM lang_translation_overrides WHERE dict_id=@translationName",
+                    new { translationName }, transaction));
+            return new LoadedTranslations(overrides.WithFallback(originals), originals, overrides, translationName, metadata);
+        }
+
+        async Task<Translations> GetDefaultTranslations()
+        {
             var defaultDict = Translations.Default;
             var loading = defaultTranslationProviders.Select(d => d.GetDefaultTranslations()).ToArray();
             Dictionary<string, string?> additionalDefault = new();
@@ -181,12 +166,7 @@ namespace BTCPayServer.Plugins.Translations
                     additionalDefault.TryAdd(kv.Key, string.IsNullOrEmpty(kv.Value) ? kv.Key : kv.Value);
                 }
             }
-            defaultDict = new Translations(additionalDefault, defaultDict);
-            var fallback = defaultDict;
-            foreach (var dictionary in chain.Skip(1).Reverse())
-                fallback = new Translations(all[dictionary.TranslationName].Select(t => KeyValuePair.Create(t.sentence, t.translation)), fallback);
-            var translations = new Translations(all[translationName].Select(t => KeyValuePair.Create(t.sentence, t.translation)), fallback);
-            return new LoadedTranslations(translations, fallback, translationName, metadata);
+            return new Translations(additionalDefault, defaultDict);
         }
 
         public async Task Save(Translation translation, Translations translations, LanguageMetadata? metadata = null)
@@ -196,9 +176,37 @@ namespace BTCPayServer.Plugins.Translations
                 var conn = ctx.Database.GetDbConnection();
                 await conn.OpenAsync();
                 await using var transaction = await conn.BeginTransactionAsync();
+                var source = await conn.QuerySingleAsync<string>(
+                    "SELECT source FROM lang_dictionaries WHERE dict_id=@name FOR UPDATE",
+                    new { name = translation.TranslationName }, transaction);
+                if (source is not ("Custom" or "File"))
+                    throw new InvalidOperationException("Only custom and file-loaded dictionaries can replace original translations.");
                 await SaveTranslations(conn, transaction, translation.TranslationName, translations);
                 if (metadata is not null)
                     await UpdateCustomMetadata(conn, transaction, translation.TranslationName, metadata);
+                await transaction.CommitAsync();
+            }
+            await RefreshTranslations();
+        }
+
+        public async Task SaveOverrides(Translation translation, Translations overrides, Translations? originals = null, LanguageMetadata? metadata = null)
+        {
+            await using (var ctx = contextFactory.CreateContext())
+            {
+                var conn = ctx.Database.GetDbConnection();
+                await conn.OpenAsync();
+                await using var transaction = await conn.BeginTransactionAsync();
+                var source = await conn.QuerySingleAsync<string>(
+                    "SELECT source FROM lang_dictionaries WHERE dict_id=@name FOR UPDATE",
+                    new { name = translation.TranslationName }, transaction);
+                if ((originals is not null || metadata is not null) && source != "Custom")
+                    throw new InvalidOperationException("Only custom dictionaries have editable original translations and metadata.");
+                if (originals is not null)
+                    await SaveTranslations(conn, transaction, translation.TranslationName, originals);
+                if (metadata is not null)
+                    await UpdateCustomMetadata(conn, transaction, translation.TranslationName, metadata);
+                var loaded = await GetTranslations(translation.TranslationName, conn, transaction);
+                await ReplaceTranslations(conn, transaction, translation.TranslationName, overrides, loaded.Originals, true);
                 await transaction.CommitAsync();
             }
             await RefreshTranslations();
@@ -214,8 +222,8 @@ namespace BTCPayServer.Plugins.Translations
                 await conn.OpenAsync();
                 await using var transaction = await conn.BeginTransactionAsync();
                 created = await conn.ExecuteAsync(
-                    "INSERT INTO lang_dictionaries (dict_id, fallback, source) VALUES (@translationName, @fallback, 'LanguagePack') ON CONFLICT (dict_id) DO NOTHING",
-                    new { translationName, fallback = Translations.DefaultLanguage }, transaction) != 0;
+                    "INSERT INTO lang_dictionaries (dict_id, source) VALUES (@translationName, 'LanguagePack') ON CONFLICT (dict_id) DO NOTHING",
+                    new { translationName }, transaction) != 0;
                 if (await UpdateMetadata(conn, transaction, translationName, version, metadata) == 0)
                     throw new InvalidOperationException($"Translation '{translationName}' is not a downloaded language pack.");
                 await SaveTranslations(conn, transaction, translationName, translations);
@@ -227,60 +235,21 @@ namespace BTCPayServer.Plugins.Translations
 
         async Task SaveTranslations(DbConnection conn, DbTransaction transaction, string translationName, Translations translations)
         {
-            var loadedTranslations = await GetTranslations(translationName, conn, transaction);
-            translations = translations.WithFallback(loadedTranslations.Fallback);
-            var diffs = loadedTranslations.Translations.CalculateDiff(translations);
-            List<string> keys = new List<string>();
-            List<string> deletedKeys = new List<string>();
-            List<string> values = new List<string>();
-
-            // The basic idea here is that we can remove from
-            // the translation any translations which are the same
-            // as the fallback. This way, if the fallback gets updated,
-            // it will also update the translation.
-            foreach (var diff in diffs)
-            {
-                if (diff is Translations.Diff.Added a)
-                {
-                    if (a.Value != loadedTranslations.Fallback[a.Key])
-                    {
-                        keys.Add(a.Key);
-                        values.Add(a.Value);
-                    }
-                }
-                else if (diff is Translations.Diff.Modified m)
-                {
-                    if (m.NewValue != loadedTranslations.Fallback[m.Key])
-                    {
-                        keys.Add(m.Key);
-                        values.Add(m.NewValue);
-                    }
-                    else
-                    {
-                        deletedKeys.Add(m.Key);
-                    }
-                }
-                else if (diff is Translations.Diff.Deleted d)
-                {
-                    deletedKeys.Add(d.Key);
-                }
-            }
-            await conn.ExecuteAsync("INSERT INTO lang_translations SELECT @dict_id, sentence, translation FROM unnest(@keys, @values) AS t(sentence, translation) ON CONFLICT (dict_id, sentence) DO UPDATE SET translation = EXCLUDED.translation; ",
-                new
-                {
-                    dict_id = loadedTranslations.LangName,
-                    keys = keys.ToArray(),
-                    values = values.ToArray()
-                }, transaction);
-            await conn.ExecuteAsync("DELETE FROM lang_translations WHERE dict_id=@dict_id AND sentence=ANY(@keys)",
-                new
-                {
-                    dict_id = loadedTranslations.LangName,
-                    keys = deletedKeys.ToArray()
-                }, transaction);
+            await ReplaceTranslations(conn, transaction, translationName, translations, await GetDefaultTranslations(), false);
         }
 
-        public record Translation(string TranslationName, string? Fallback, string Source, JObject Metadata)
+        static async Task ReplaceTranslations(DbConnection conn, DbTransaction transaction, string translationName, Translations translations, Translations originals, bool overrides)
+        {
+            // Keep defaults dynamic and store only meaningful local differences.
+            var entries = translations.Where(t => t.Value != originals[t.Key]).ToArray();
+            var table = overrides ? "lang_translation_overrides" : "lang_translations";
+            await conn.ExecuteAsync($"DELETE FROM {table} WHERE dict_id=@translationName", new { translationName }, transaction);
+            await conn.ExecuteAsync(
+                $"INSERT INTO {table} (dict_id, sentence, translation) SELECT @translationName, sentence, translation FROM unnest(@keys, @values) AS t(sentence, translation)",
+                new { translationName, keys = entries.Select(t => t.Key).ToArray(), values = entries.Select(t => t.Value).ToArray() }, transaction);
+        }
+
+        public record Translation(string TranslationName, string Source, JObject Metadata, bool HasOverrides = false)
         {
             private JObject _metadata = Metadata;
             public LanguageMetadata LanguageMetadata { get; private init; } = Metadata.ToObject<LanguageMetadata>() ?? new();
@@ -316,30 +285,30 @@ namespace BTCPayServer.Plugins.Translations
 
         static async Task<Translation[]> GetTranslations(DbConnection conn, DbTransaction? transaction = null)
         {
-            var rows = await conn.QueryAsync<(string dict_id, string? fallback, string? source, string? metadata)>(
-                "SELECT * FROM lang_dictionaries", transaction: transaction);
-            return rows.Select(r => new Translation(r.dict_id, r.fallback, r.source ?? "", JsonParser.ParseObject(r.metadata ?? "{}"))).ToArray();
+            var rows = await conn.QueryAsync<(string dict_id, string? source, string? metadata, bool has_overrides)>(
+                """
+                SELECT dict_id, source, metadata, EXISTS(SELECT 1 FROM lang_translation_overrides o WHERE o.dict_id=d.dict_id)
+                FROM lang_dictionaries d
+                """, transaction: transaction);
+            return rows.Select(r => new Translation(r.dict_id, r.source ?? "", JsonParser.ParseObject(r.metadata ?? "{}"), r.has_overrides)).ToArray();
         }
         public async Task<Translation?> GetTranslation(string name)
         {
             await using var ctx = contextFactory.CreateContext();
             var db = ctx.Database.GetDbConnection();
-            var r = await db.QueryFirstOrDefaultAsync("SELECT * FROM lang_dictionaries WHERE dict_id=@dict_id", new { dict_id = name });
-            if (r is null)
-                return null;
-            return new Translation(r.dict_id, r.fallback, r.source ?? "", JsonParser.ParseObject(r.metadata ?? "{}"));
+            return (await GetTranslations(db)).FirstOrDefault(t => t.TranslationName == name);
         }
 
-        public async Task<Translation> CreateTranslation(string langName, string? fallback, string source, LanguageMetadata? metadata = null)
+        public async Task<Translation> CreateTranslation(string langName, string source, LanguageMetadata? metadata = null)
         {
             metadata ??= new();
             var json = JObject.FromObject(metadata);
             await using var ctx = contextFactory.CreateContext();
             var db = ctx.Database.GetDbConnection();
-            await db.ExecuteAsync("INSERT INTO lang_dictionaries (dict_id, fallback, source, metadata) VALUES (@langName, @fallback, @source, @metadata::jsonb)",
-                new { langName, fallback, source, metadata = json.ToString() });
+            await db.ExecuteAsync("INSERT INTO lang_dictionaries (dict_id, source, metadata) VALUES (@langName, @source, @metadata::jsonb)",
+                new { langName, source, metadata = json.ToString() });
             await RefreshTranslations();
-            return new Translation(langName, fallback, source ?? "", json);
+            return new Translation(langName, source ?? "", json);
         }
 
         public async Task DeleteTranslation(string translationName)

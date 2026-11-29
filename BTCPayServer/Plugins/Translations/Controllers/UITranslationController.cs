@@ -65,7 +65,6 @@ public class UITranslationController(
             var translationVm = new ListTranslationsViewModel.TranslationViewModel
             {
                 Installed = true,
-                Editable = translation.Source == "Custom",
                 Source = translation.Source,
                 TranslationName = translation.TranslationName,
                 LanguageMetadata = metadata,
@@ -73,7 +72,7 @@ public class UITranslationController(
                 MaintainerHandle = manifestEntry?.MaintainerHandle,
                 MaintainerUrl = manifestEntry?.MaintainerUrl,
                 LastUpdated = manifestEntry?.Updated,
-                Fallback = translation.Fallback,
+                HasOverrides = translation.HasOverrides,
                 IsSelected = isSelected,
                 IsDeletable = translation.Source == "LanguagePack" || translation.Source == "Custom",
                 UpdateAvailable = updateAvailable
@@ -103,14 +102,9 @@ public class UITranslationController(
     }
 
     [HttpGet("server/translations/create")]
-    public async Task<IActionResult> CreateTranslation(string fallback = null)
+    public IActionResult CreateTranslation()
     {
-        var translations = await localizer.GetTranslations();
-        return View(new CreateTranslationViewModel
-        {
-            Name = fallback is not null ? $"Clone of {fallback}" : "",
-            Fallback = fallback ?? Translations.DefaultLanguage,
-        }.SetTranslations(translations));
+        return View(new CreateTranslationViewModel());
     }
 
     [HttpPost("server/translations/create")]
@@ -120,7 +114,7 @@ public class UITranslationController(
         {
             try
             {
-                await localizer.CreateTranslation(viewModel.Name, viewModel.Fallback, "Custom", viewModel.GetMetadata());
+                await localizer.CreateTranslation(viewModel.Name, "Custom", viewModel.GetMetadata());
             }
             catch (DbException)
             {
@@ -129,7 +123,7 @@ public class UITranslationController(
         }
 
         if (!ModelState.IsValid)
-            return View(viewModel.SetTranslations(await localizer.GetTranslations()));
+            return View(viewModel);
         TempData[WellKnownTempData.SuccessMessage] = StringLocalizer["Translation created"].Value;
         return RedirectToAction(nameof(EditTranslation), new { translation = viewModel.Name });
     }
@@ -138,7 +132,7 @@ public class UITranslationController(
     public async Task<IActionResult> EditTranslation(string translation)
     {
         var d = await localizer.GetTranslation(translation);
-        if (d is null || d.Source == "LanguagePack")
+        if (d is null)
             return NotFound();
 
         var translations = await localizer.GetTranslations(translation);
@@ -147,22 +141,29 @@ public class UITranslationController(
             Code = d.LanguageMetadata.Code,
             Rtl = d.LanguageMetadata.Rtl,
             CanEditMetadata = d.Source == "Custom"
-        }.SetTranslations(translations.Translations));
+        }.SetTranslations(translations));
     }
 
     [HttpPost("server/translations/{translation}")]
     public async Task<IActionResult> EditTranslation(string translation, EditTranslationViewModel viewModel)
     {
         var d = await localizer.GetTranslation(translation);
-        if (d is null || d.Source == "LanguagePack")
+        if (d is null)
             return NotFound();
         viewModel.CanEditMetadata = d.Source == "Custom";
-        if (!ModelState.IsValid)
-            return View(viewModel);
+        var loaded = await localizer.GetTranslations(translation);
+        viewModel.Lines = Math.Clamp(loaded.Originals.Records.Count, 10, 30);
+        if (!viewModel.CanEditMetadata)
+        {
+            // Originals and source metadata are never accepted from the form.
+            ModelState.Remove(nameof(viewModel.Translations));
+            ModelState.Remove(nameof(viewModel.Code));
+            ModelState.Remove(nameof(viewModel.Rtl));
+            viewModel.Translations = loaded.Originals.ToJsonFormat();
+        }
         if (environment.CheatMode && viewModel.Command == "Fake")
         {
-            var t = await localizer.GetTranslations(translation);
-            var jobj = JsonParser.ParseObject(t.Translations.ToJsonFormat());
+            var jobj = JsonParser.ParseObject(loaded.Originals.ToJsonFormat());
             foreach (var prop in jobj.Properties())
             {
                 prop.Value = "OK";
@@ -171,16 +172,21 @@ public class UITranslationController(
                 if (prop.Name.Contains("{2}")) prop.Value += " {2}";
             }
 
-            viewModel.Translations = Translations.CreateFromJson(jobj.ToString()).ToJsonFormat();
+            if (viewModel.CanEditMetadata)
+                viewModel.Translations = jobj.ToString();
+            else
+                viewModel.Overrides = jobj.ToString();
         }
 
-        if (!Translations.TryCreateFromJson(viewModel.Translations, out var translations))
-        {
+        Translations originals = null;
+        if (viewModel.CanEditMetadata && !Translations.TryCreateFromJson(viewModel.Translations, out originals))
             ModelState.AddModelError(nameof(viewModel.Translations), StringLocalizer["Syntax error"]);
+        if (!Translations.TryCreateFromJson(viewModel.Overrides, out var overrides, useSourceForEmptyValues: false))
+            ModelState.AddModelError(nameof(viewModel.Overrides), StringLocalizer["Syntax error"]);
+        if (!ModelState.IsValid)
             return View(viewModel);
-        }
 
-        await localizer.Save(d, translations, viewModel.CanEditMetadata ? viewModel.GetMetadata() : null);
+        await localizer.SaveOverrides(d, overrides, originals, viewModel.CanEditMetadata ? viewModel.GetMetadata() : null);
         TempData[WellKnownTempData.SuccessMessage] = StringLocalizer["Translation updated"].Value;
         return RedirectToAction(nameof(ListTranslations));
     }
@@ -260,35 +266,7 @@ public class UITranslationController(
             return RedirectToAction(nameof(ListTranslations));
         }
 
-        var fallbackUsers = (await localizer.GetTranslations())
-            .Where(t => t.Fallback == translation)
-            .Select(t => t.TranslationName)
-            .OrderBy(t => t)
-            .ToArray();
-        if (fallbackUsers.Length > 0)
-        {
-            TempData[WellKnownTempData.ErrorMessage] = StringLocalizer["Translation {0} cannot be uninstalled because it is used as fallback by: {1}", translation, string.Join(", ", fallbackUsers)].Value;
-            return RedirectToAction(nameof(ListTranslations));
-        }
-
-        try
-        {
-            await localizer.DeleteTranslation(translation);
-        }
-        catch (DbException)
-        {
-            fallbackUsers = (await localizer.GetTranslations())
-                .Where(t => t.Fallback == translation)
-                .Select(t => t.TranslationName)
-                .OrderBy(t => t)
-                .ToArray();
-            if (fallbackUsers.Length > 0)
-            {
-                TempData[WellKnownTempData.ErrorMessage] = StringLocalizer["Translation {0} cannot be uninstalled because it is used as fallback by: {1}", translation, string.Join(", ", fallbackUsers)].Value;
-                return RedirectToAction(nameof(ListTranslations));
-            }
-            throw;
-        }
+        await localizer.DeleteTranslation(translation);
 
         TempData[WellKnownTempData.SuccessMessage] = StringLocalizer["Translation {0} deleted", translation].Value;
         return RedirectToAction(nameof(ListTranslations));

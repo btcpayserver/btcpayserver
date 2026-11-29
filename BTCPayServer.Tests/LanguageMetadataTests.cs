@@ -79,7 +79,7 @@ public partial class LanguageServiceTests
         await tester.RegisterNewUser(true);
         await tester.CreateNewStore();
         var localizer = tester.Server.PayTester.GetService<LocalizerService>();
-        await localizer.CreateTranslation("Arabic", "English", "LanguagePack");
+        await localizer.CreateTranslation("Arabic", "LanguagePack");
         await localizer.UpdateMetadata("Arabic", "sha", new("ar", true));
         await tester.GoToServer(Views.Server.ServerNavPages.Translations);
         Microsoft.Playwright.ILocator InstalledRow(string name) =>
@@ -91,10 +91,12 @@ public partial class LanguageServiceTests
         await Expect(InstalledRow("English").Locator(".installed-languages__rtl")).ToHaveTextAsync("No");
         await Expect(InstalledRow("Arabic").Locator(".installed-languages__code")).ToHaveTextAsync("ar");
         await Expect(InstalledRow("Arabic").Locator(".installed-languages__rtl")).ToHaveTextAsync("Yes");
-        await tester.Page.GotoAsync(new Uri(tester.ServerUri, "server/translations/create?fallback=Arabic").ToString());
+        await tester.Page.GotoAsync(new Uri(tester.ServerUri, "server/translations/create").ToString());
         await tester.Page.Locator("[name='Name']").FillAsync("Clone");
         await Expect(tester.Page.Locator(".translation-metadata__code")).ToHaveValueAsync("");
         await Expect(tester.Page.Locator(".translation-metadata__direction")).ToHaveValueAsync("");
+        await tester.Page.Locator(".translation-metadata__code").FillAsync("ar");
+        await tester.Page.Locator(".translation-metadata__direction").SelectOptionAsync("true");
         await tester.ClickPagePrimary();
         await tester.Page.Locator("[name='Translations']").FillAsync("""{"Password":"Custom password"}""");
         await tester.ClickPagePrimary();
@@ -117,12 +119,12 @@ public partial class LanguageServiceTests
         await Expect(tester.Page.Locator(".translation-metadata__direction")).ToHaveValueAsync("false");
         // Keep the JSON editor compact so the settings remain legible in the
         // review screenshot instead of capturing thousands of translation rows.
-        await tester.Page.Locator(".translation-editor").EvaluateAsync("element => element.rows = 6");
+        await tester.Page.Locator(".translation-editor__translations").EvaluateAsync("element => element.rows = 6");
         await tester.TakeScreenshot("translation-metadata.png");
         await tester.Page.Locator(".translation-metadata__code").FillAsync("");
         await tester.Page.Locator(".translation-metadata__direction").SelectOptionAsync("true");
         await tester.ClickPagePrimary();
-        await Expect(tester.Page.Locator("html")).ToHaveAttributeAsync("lang", "ar");
+        await Expect(tester.Page.Locator("html")).ToHaveAttributeAsync("lang", "en");
         await Expect(tester.Page.Locator("html")).ToHaveAttributeAsync("dir", "rtl");
         await Expect(tester.Page.Locator("html[use-translations]")).ToHaveCountAsync(0);
         await tester.Page.GotoAsync(new Uri(tester.ServerUri, "docs").ToString());

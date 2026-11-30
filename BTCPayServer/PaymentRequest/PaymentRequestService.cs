@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using BTCPayServer.Abstractions.Services;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Data;
 using BTCPayServer.Models.PaymentRequestViewModels;
@@ -21,6 +22,7 @@ namespace BTCPayServer.PaymentRequest
         private readonly PaymentMethodHandlerDictionary _handlers;
         private readonly TransactionLinkProviders _transactionLinkProviders;
         private readonly DisplayFormatter _displayFormatter;
+        private readonly RichTextHtmlSanitizer _richTextHtmlSanitizer;
 
         public PaymentRequestService(
             PaymentRequestRepository paymentRequestRepository,
@@ -29,7 +31,8 @@ namespace BTCPayServer.PaymentRequest
             DisplayFormatter displayFormatter,
             CurrencyNameTable currencies,
             PaymentMethodHandlerDictionary handlers,
-            TransactionLinkProviders transactionLinkProviders)
+            TransactionLinkProviders transactionLinkProviders,
+            RichTextHtmlSanitizer richTextHtmlSanitizer)
         {
             _paymentRequestRepository = paymentRequestRepository;
             _btcPayNetworkProvider = btcPayNetworkProvider;
@@ -38,6 +41,7 @@ namespace BTCPayServer.PaymentRequest
             _handlers = handlers;
             _transactionLinkProviders = transactionLinkProviders;
             _displayFormatter = displayFormatter;
+            _richTextHtmlSanitizer = richTextHtmlSanitizer;
         }
 
         public async Task UpdatePaymentRequestStateIfNeeded(string id)
@@ -103,6 +107,7 @@ namespace BTCPayServer.PaymentRequest
             return new ViewPaymentRequestViewModel(pr)
             {
                 Archived = pr.Archived,
+                Description = _richTextHtmlSanitizer.Sanitize(blob.Description ?? ""),
                 AmountFormatted = _displayFormatter.Currency(pr.Amount, pr.Currency, DisplayFormatter.CurrencyFormat.Symbol),
                 AmountCollected = paymentStats.Total,
                 AmountCollectedFormatted = _displayFormatter.Currency(paymentStats.Total, pr.Currency, DisplayFormatter.CurrencyFormat.Symbol),

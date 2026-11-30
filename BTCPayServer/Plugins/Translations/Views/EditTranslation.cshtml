@@ -1,46 +1,79 @@
 @using BTCPayServer.Views.Server
 @model EditTranslationViewModel
+@inject BTCPayServer.Plugins.Translations.LocalizerService Localizer
 @{
-	ViewData.SetLayoutModel(new LayoutModel(nameof(ServerNavPages.Translations), Context.GetRouteValue("translation") as string)
+    var translationName = Context.GetRouteValue("translation") as string;
+    var isLanguagePack = (await Localizer.GetTranslation(translationName))?.Source == "LanguagePack";
+    ViewData.SetLayoutModel(new LayoutModel(nameof(ServerNavPages.Translations), Context.GetRouteValue("translation") as string)
         .SetCategory(WellKnownCategories.Server));
     ViewData.SetBreadcrumbs([new(StringLocalizer["Translations"], Action: nameof(BTCPayServer.Plugins.Translations.Controllers.UITranslationController.ListTranslations))]);
+    var overridesInvalid = ViewData.ModelState[nameof(Model.Overrides)]?.Errors.Count > 0;
 }
 
-<form method="post" class="d-flex flex-column">
-	<div class="sticky-header">
-		<vc:title-header />
-		<div>
-			<button cheat-mode="true" class="btn btn-outline-info" name="command" value="Fake" text-translate="true">Fill fake</button>
-			<button id="page-primary" type="submit" class="btn btn-primary" name="command" value="Save" text-translate="true">Save</button>
-		</div>
-	</div>
-	<partial name="_StatusMessage" />
+<form method="post" class="d-flex flex-column translation-editor">
+    <div class="sticky-header">
+        <vc:title-header />
+        <div>
+            <button cheat-mode="true" class="btn btn-outline-info" name="command" value="Fake" text-translate="true">Fill fake</button>
+            <button id="page-primary" type="submit" class="btn btn-primary" name="command" value="Save" text-translate="true">Save</button>
+        </div>
+    </div>
+    <partial name="_StatusMessage" />
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <p>@StringLocalizer["Translations are formatted as JSON; for example, {0} translates {1} to {2}.", "{ \"Welcome\": \"Bienvenue\" }", "Welcome", "Bienvenue"]</p>
+    <p class="text-muted" text-translate="true">Changes apply everywhere this dictionary is selected on this server. Missing translations use built-in English and plugin defaults.</p>
 
-	<div class="d-flex mb-4">
-		<div class="flex-fill">
-			<p>@ViewLocalizer["Translations are formatted as JSON; for example, <b>{0}</b> translates <b>{1}</b> to <b>{2}</b>.", "{ \"Welcome\": \"Bienvenue\" }", "Welcome", "Bienvenue"]</p>
-			<p class="mb-0" text-translate="true">
-				To use this translation's fallback, you can:
-			</p>
-            <ul>
-                <li text-translate="true">Remove the entry from this translation.</li>
-                <li text-translate="true">Set the translation to match the string in the fallback.</li>
-            </ul>
-			<p class="mb-0" text-translate="true">Please note that not all text is translatable, and future updates may modify existing translations or introduce new translatable phrases.</p>
-		</div>
-	</div>
-
-	<div class="row">
-		<div class="col-xl-8 col-xxl-constrain d-flex flex-column">
+    <div class="row">
+        <div class="col-xl-8 col-xxl-constrain">
             @if (Model.CanEditMetadata)
             {
                 <partial name="_TranslationMetadata" model="Model" />
             }
-			<div class="form-group">
-				<label asp-for="Translations" class="form-label"></label>
-				<textarea asp-for="Translations" class="form-control translation-editor" rows="@Model.Lines" cols="40"></textarea>
-				<span asp-validation-for="Translations" class="text-danger"></span>
-			</div>
-		</div>
-	</div>
+            <ul class="nav nav-tabs mb-3" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link translation-editor__translations-tab @(!overridesInvalid ? "active" : "")"
+                            id="translations-tab" data-bs-toggle="tab" data-bs-target="#translations-panel"
+                            type="button" role="tab" aria-controls="translations-panel" aria-selected="@(!overridesInvalid ? "true" : "false")"
+                            text-translate="true">Translations</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link translation-editor__overrides-tab @(overridesInvalid ? "active" : "")"
+                            id="overrides-tab" data-bs-toggle="tab" data-bs-target="#overrides-panel"
+                            type="button" role="tab" aria-controls="overrides-panel" aria-selected="@(overridesInvalid ? "true" : "false")"
+                            text-translate="true">Overrides</button>
+                </li>
+            </ul>
+            <div class="tab-content">
+                <div id="translations-panel" class="tab-pane @(!overridesInvalid ? "show active" : "")" role="tabpanel" aria-labelledby="translations-tab">
+                    <p text-translate="true">Original translations, including built-in defaults, without this dictionary's overrides. Find a string here and copy its key into Overrides to correct it.</p>
+                    @if (!Model.CanEditMetadata)
+                    {
+                        <p class="text-muted" text-translate="true">These translations are read-only. Use Overrides to make local changes without modifying the source.</p>
+                    }
+                    <div class="form-group">
+                        <label asp-for="Translations" class="form-label"></label>
+                        <textarea asp-for="Translations" class="form-control translation-editor__translations" rows="@Model.Lines" cols="40" readonly="@(!Model.CanEditMetadata)"></textarea>
+                        <span asp-validation-for="Translations" class="text-danger"></span>
+                    </div>
+                </div>
+                <div id="overrides-panel" class="tab-pane @(overridesInvalid ? "show active" : "")" role="tabpanel" aria-labelledby="overrides-tab">
+                    <p text-translate="true">Only local corrections and additional strings are shown here. Source updates preserve these overrides.</p>
+                    <p text-translate="true">Remove an entry, clear its value, or match the original translation to reset it when saving.</p>
+                    @if (isLanguagePack)
+                    {
+                        var contributionUrl = $"https://github.com/btcpayserver/btcpayserver-translator/edit/main/translations/{Uri.EscapeDataString(translationName.ToLowerInvariant())}.json";
+                        <p>
+                            <span text-translate="true">Help improve this language pack for everyone.</span>
+                            <a href="@contributionUrl" class="translation-editor__contribute" target="_blank" rel="noopener noreferrer" text-translate="true">Contribute on GitHub</a>
+                        </p>
+                    }
+                    <div class="form-group">
+                        <label asp-for="Overrides" class="form-label"></label>
+                        <textarea asp-for="Overrides" class="form-control translation-editor__overrides" rows="15" cols="40"></textarea>
+                        <span asp-validation-for="Overrides" class="text-danger"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </form>

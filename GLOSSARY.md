@@ -128,3 +128,18 @@ subscriber's balance.
 **Subscriber portal**:
 The customer-facing area for reviewing and managing a subscriber's plan, credits,
 and invoices.
+
+### Localization
+
+**Translation dictionary**:
+A named collection of translations that can be selected as the language for
+a server, account, or store.
+
+**Language pack**:
+A translation dictionary distributed with translations and language information
+maintained outside the server, separate from its server-local corrections.
+
+**Translation override**:
+A server-local set of translation corrections and additions belonging to one
+dictionary, taking precedence wherever that dictionary is selected.
+It is not a separately selectable dictionary.

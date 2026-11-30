@@ -26,7 +26,7 @@
 }
 
 <h3 class="settings-section__heading settings-section__heading--described" text-translate="true">Installed languages</h3>
-<p class="text-muted settings-section__description" text-translate="true">Currently enabled on this server. Language code and RTL include inherited settings.</p>
+<p class="text-muted settings-section__description" text-translate="true">Currently enabled on this server. Select Edit to view translations and edit server-wide overrides.</p>
 <div class="settings-section">
 <div class="table-responsive settings-section__table">
 	<table class="table table-hover align-middle mb-0 installed-languages">
@@ -54,14 +54,7 @@
 				<tr class="installed-languages__row">
 					<td class="installed-languages__name">
 						<div class="d-flex flex-wrap align-items-center gap-2">
-							@if (v.Editable)
-							{
-								<a asp-action="EditTranslation" asp-route-translation="@v.TranslationName">@v.TranslationName</a>
-							}
-							else
-							{
-								<span>@v.TranslationName</span>
-							}
+							<span>@v.TranslationName</span>
 							@if (!string.IsNullOrEmpty(v.NativeName) && v.NativeName != v.TranslationName)
 							{
 								<span class="text-muted">(@v.NativeName)</span>
@@ -103,6 +96,8 @@
 					</td>
 					<td class="actions-col">
 						<div class="d-inline-flex align-items-center gap-3">
+                            <a asp-action="EditTranslation" asp-route-translation="@v.TranslationName"
+                               class="btn btn-link p-0 installed-languages__edit" text-translate="true">Edit</a>
                             @if (v.UpdateAvailable)
                             {
                                 <form method="post" asp-action="DownloadLanguagePack" asp-route-language="@v.TranslationName" class="d-inline">
@@ -112,7 +107,7 @@
                             @if (!v.IsSelected)
 							{
 								<form method="post" asp-action="SelectTranslation" asp-route-translation="@v.TranslationName" class="d-inline">
-									<button id="Select-@v.TranslationName" type="submit" class="btn btn-link p-0" text-translate="true">Select</button>
+									<button id="Select-@v.TranslationName" type="submit" class="btn btn-link p-0 installed-languages__select" text-translate="true">Select</button>
 								</form>
 							}
 							@if (!v.IsSelected && v.IsDeletable)
@@ -122,9 +117,11 @@
 								   asp-route-translation="@v.TranslationName"
 								   data-bs-toggle="modal"
 								   data-bs-target="#ConfirmModal"
-                                   data-description="@StringLocalizer["The translation <b>{0}</b> will be removed from this server.", Html.Encode(v.TranslationName)]"
+                                   data-description="@(v.HasOverrides
+                                       ? StringLocalizer["The translation <b>{0}</b> and all its local overrides will be permanently removed from this server.", Html.Encode(v.TranslationName)]
+                                       : StringLocalizer["The translation <b>{0}</b> will be removed from this server.", Html.Encode(v.TranslationName)])"
                                    data-confirm-input="@StringLocalizer["Delete"]"
-								   class="btn btn-link p-0 text-danger"
+								   class="btn btn-link p-0 text-danger installed-languages__uninstall"
 								   text-translate="true">Uninstall</a>
 							}
 						</div>

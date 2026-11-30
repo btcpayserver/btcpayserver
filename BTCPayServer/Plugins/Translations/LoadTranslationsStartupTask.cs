@@ -48,7 +48,7 @@ namespace BTCPayServer.Plugins.Translations
                         var langName = Path.GetFileName(file);
                         var translation = availableTranslations.FirstOrDefault(t => t.TranslationName == langName);
                         if (translation is null)
-                            translation = await LocalizerService.CreateTranslation(langName, null, "File");
+                            translation = await LocalizerService.CreateTranslation(langName, "File");
                         if (translation.Source != "File")
                         {
                             Logger.LogWarning($"Impossible to load language '{langName}', as it is already existing in the database, not initially imported by a File");

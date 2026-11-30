@@ -96,12 +96,13 @@ public class LightningPendingPayoutListener : BaseAsyncService
                     if (!track.TryTrack(payoutData.Id))
                         continue;
                     var proof = handler.ParseProof(payoutData) as PayoutLightningBlob;
+                    if (proof is null)
+                        continue;
 
                     LightningPayment payment = null;
                     try
                     {
-                        if (proof is not null)
-                            payment = await client.GetPayment(proof.PaymentHash, CancellationToken);
+                        payment = await client.GetPayment(proof.PaymentHash, CancellationToken);
                     }
                     catch (OperationCanceledException)
                     {
@@ -118,15 +119,15 @@ public class LightningPendingPayoutListener : BaseAsyncService
 
                     // A missing lookup result does not establish that the payment failed.
                     // Keep its proof so the next iteration can check the same payment again.
-                    if (proof is not null && payment is null)
+                    if (payment is null)
                         continue;
 
-                    payoutData.State = payment?.Status switch
+                    payoutData.State = payment.Status switch
                     {
                         LightningPaymentStatus.Complete => PayoutState.Completed,
                         LightningPaymentStatus.Failed => PayoutState.Cancelled,
                         LightningPaymentStatus.Unknown or LightningPaymentStatus.Pending => PayoutState.InProgress,
-                        _ => PayoutState.Cancelled
+                        _ => PayoutState.InProgress
                     };
 
                     if (payment is { Status: LightningPaymentStatus.Complete })
@@ -134,10 +135,6 @@ public class LightningPendingPayoutListener : BaseAsyncService
                         proof.Preimage = payment.Preimage;
                         payoutData.SetProofBlob(proof, null);
                     }
-                }
-
-                foreach (PayoutData payoutData in payoutByStoreByPaymentMethod)
-                {
                     if (payoutData.State != PayoutState.InProgress)
                     {
                         await _pullPaymentHostedService.MarkPaid(new HostedServices.MarkPayoutRequest()

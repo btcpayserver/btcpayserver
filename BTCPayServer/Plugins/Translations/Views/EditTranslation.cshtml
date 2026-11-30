@@ -1,6 +1,9 @@
 @using BTCPayServer.Views.Server
 @model EditTranslationViewModel
+@inject BTCPayServer.Plugins.Translations.LocalizerService Localizer
 @{
+    var translationName = Context.GetRouteValue("translation") as string;
+    var isLanguagePack = (await Localizer.GetTranslation(translationName))?.Source == "LanguagePack";
     ViewData.SetLayoutModel(new LayoutModel(nameof(ServerNavPages.Translations), Context.GetRouteValue("translation") as string)
         .SetCategory(WellKnownCategories.Server));
     ViewData.SetBreadcrumbs([new(StringLocalizer["Translations"], Action: nameof(BTCPayServer.Plugins.Translations.Controllers.UITranslationController.ListTranslations))]);
@@ -56,11 +59,12 @@
                 <div id="overrides-panel" class="tab-pane @(overridesInvalid ? "show active" : "")" role="tabpanel" aria-labelledby="overrides-tab">
                     <p text-translate="true">Only local corrections and additional strings are shown here. Source updates preserve these overrides.</p>
                     <p text-translate="true">Remove an entry, clear its value, or match the original translation to reset it when saving.</p>
-                    @if (!string.IsNullOrEmpty(Model.ContributionUrl))
+                    @if (isLanguagePack)
                     {
+                        var contributionUrl = $"https://github.com/btcpayserver/btcpayserver-translator/edit/main/translations/{Uri.EscapeDataString(translationName.ToLowerInvariant())}.json";
                         <p>
                             <span text-translate="true">Help improve this language pack for everyone.</span>
-                            <a href="@Model.ContributionUrl" class="translation-editor__contribute" target="_blank" rel="noopener noreferrer" text-translate="true">Contribute on GitHub</a>
+                            <a href="@contributionUrl" class="translation-editor__contribute" target="_blank" rel="noopener noreferrer" text-translate="true">Contribute on GitHub</a>
                         </p>
                     }
                     <div class="form-group">

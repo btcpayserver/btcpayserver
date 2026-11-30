@@ -142,7 +142,6 @@ namespace BTCPayServer.Tests
 
             var service = CreateLanguageService(handler);
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.FetchLanguagePackFromRepository("French"));
-            Assert.Null(await service.GetContributionUrl("French"));
             Assert.Equal(1, requests);
         }
 
@@ -195,21 +194,6 @@ namespace BTCPayServer.Tests
             Assert.Equal(expectedSha, pack.Manifest.Sha, ignoreCase: true);
             Assert.False(pack.Manifest.LanguageMetadata.Rtl);
             Assert.Equal("Bonjour", JsonParser.ParseObject(pack.TranslationsJson)["Hello"]?.ToString());
-            Assert.Equal("https://github.com/btcpayserver/btcpayserver-translations/edit/main/translations/french.json",
-                await service.GetContributionUrl("French"));
-        }
-
-        [Fact(Timeout = TestTimeout)]
-        [Trait("Fast", "Fast")]
-        public async Task LanguagePackUpdateService_ContributionLinkUsesEncodedManifestFile()
-        {
-            var handler = new TestHttpMessageHandler();
-            handler.Register(ManifestUrl, () => TestHttpMessageHandler.JsonResponse(
-                """{"Languages":[{"Name":"Example","File":"translations/custom name.json","Sha":"unused"}]}"""));
-            var service = CreateLanguageService(handler);
-            Assert.Equal("https://github.com/btcpayserver/btcpayserver-translator/edit/main/translations/custom%20name.json",
-                await service.GetContributionUrl("example"));
-            Assert.Null(await service.GetContributionUrl("Unknown"));
         }
 
         [Fact(Timeout = TestTimeout)]
@@ -300,7 +284,6 @@ namespace BTCPayServer.Tests
 
             var service = CreateLanguageService(handler);
             await Assert.ThrowsAnyAsync<HttpRequestException>(() => service.GetManifestLanguages());
-            Assert.Null(await service.GetContributionUrl("French"));
         }
 
         [Theory(Timeout = TestTimeout)]

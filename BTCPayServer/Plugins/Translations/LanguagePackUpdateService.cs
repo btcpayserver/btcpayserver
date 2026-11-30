@@ -104,14 +104,11 @@ namespace BTCPayServer.Plugins.Translations
                 ? root : throw new InvalidOperationException("Manifest is missing the 'Languages' array.");
         }
 
-        private static bool IsTrusted(Uri uri) =>
-            uri.Scheme == Uri.UriSchemeHttps
-            && string.Equals(uri.Host, "raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
-            && uri.AbsolutePath.StartsWith("/btcpayserver/", StringComparison.OrdinalIgnoreCase);
-
         private async Task<byte[]> GetTrusted(Uri uri, CancellationToken cancellationToken = default)
         {
-            if (!IsTrusted(uri))
+            if (uri.Scheme != Uri.UriSchemeHttps
+                || !string.Equals(uri.Host, "raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+                || !uri.AbsolutePath.StartsWith("/btcpayserver/", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"'{uri}' is outside the trusted repository.");
 
             using var client = httpClientFactory.CreateClient(HttpClientName);
@@ -123,33 +120,6 @@ namespace BTCPayServer.Plugins.Translations
 
         public async Task<LanguageManifestEntry[]> GetManifestLanguages(CancellationToken cancellationToken = default) =>
             (await GetSnapshot(cancellationToken)).Entries;
-
-        public async Task<string?> GetContributionUrl(string language)
-        {
-            try
-            {
-                var snapshot = await GetSnapshot();
-                var entry = snapshot.Entries.FirstOrDefault(e => string.Equals(e.Name, language, StringComparison.OrdinalIgnoreCase));
-                if (string.IsNullOrEmpty(entry?.File)
-                    || !Uri.TryCreate(snapshot.ManifestUri, entry.File, out var fileUri)
-                    || !IsTrusted(fileUri))
-                    return null;
-
-                var path = fileUri.AbsolutePath.Split('/', 4, StringSplitOptions.RemoveEmptyEntries);
-                return path.Length == 4
-                    ? $"https://github.com/{path[0]}/{path[1]}/edit/{path[2]}/{path[3]}"
-                    : null;
-            }
-            catch (Exception ex) when (
-                ex is HttpRequestException
-                || ex is TaskCanceledException
-                || ex is InvalidOperationException
-                || ex is JsonException)
-            {
-                // Upstream availability must not prevent editing local overrides.
-                return null;
-            }
-        }
 
         public async Task<DownloadedLanguagePack> FetchLanguagePackFromRepository(string language)
         {

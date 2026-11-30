@@ -12,7 +12,6 @@ public class EditTranslationViewModel : TranslationMetadataViewModel
     public int Lines { get; set; }
     public string Command { get; set; }
     public bool CanEditMetadata { get; set; }
-    public string ContributionUrl { get; set; }
 
     internal EditTranslationViewModel SetTranslations(LocalizerService.LoadedTranslations translations)
     {

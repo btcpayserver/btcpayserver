@@ -8,25 +8,6 @@
     ViewData["StoreBranding"] = Model.StoreBranding;
 	Csp.UnsafeEval();
 	Layout = null;
-    string StatusClass(InvoiceState state)
-    {
-        var status = state.Status;
-        switch (status)
-        {
-            case InvoiceStatus.Expired:
-                switch (state.ExceptionStatus)
-                {
-                    case InvoiceExceptionStatus.PaidLate:
-                    case InvoiceExceptionStatus.PaidPartial:
-                    case InvoiceExceptionStatus.PaidOver:
-                        return "unusual";
-                    default:
-                        return "expired";
-                }
-            default:
-                return status.ToString().ToLowerInvariant();
-        }
-    }
 	ViewData.SetBlazorAllowed(false);
 }
 
@@ -91,18 +72,6 @@
                             {{srvModel.status}}
                             <span v-if="srvModel.archived">(archived)</span>
                         </span>
-                        @if (Model.Status.ToLowerInvariant() != "pending")
-                        {
-                            <noscript>
-                                <span class="badge badge-@Model.Status.ToLowerInvariant()" data-test="status" style="font-size:.9rem">
-                                    @Model.Status
-                                    @if (Model.Archived)
-                                    {
-                                        <span>(archived)</span>
-                                    }
-                                </span>
-                            </noscript>
-                        }
                     </div>
                     <p>
                         @if (Model.IsPending && Model.ExpiryDate.HasValue)
@@ -181,40 +150,13 @@
                             </button>
                         </div>
                     </div>
-                    <noscript>
-                        @if (Model.IsPending && !Model.Archived)
-                        {
-                            @if (Model.AllowCustomPaymentAmounts && !Model.AnyPendingInvoice)
-                            {
-                                <form method="get" asp-action="PayPaymentRequest" asp-route-payReqId="@Model.Id">
-                                    <div class="input-group mb-3">
-                                        <input type="number" class="form-control text-end hide-number-spin" name="amount" value="@Model.AmountDue" @if (!Model.AllowCustomPaymentAmounts) { @("readonly") } max="@Model.AmountDue" step="any" placeholder="@StringLocalizer["Amount"]" required />
-                                        <span class="input-group-text">@Model.Currency.ToUpper()</span>
-                                    </div>
-                                    <button class="btn btn-primary btn-lg w-100 text-nowrap" type="submit" id="PayInvoice" text-translate="true">Pay Invoice</button>
-                                </form>
-                            }
-                            else
-                            {
-                                <a class="btn btn-primary btn-lg w-100 text-nowrap" asp-action="PayPaymentRequest" asp-route-payReqId="@Model.Id" id="PayInvoice" text-translate="true">
-                                    Pay Invoice
-                                </a>
-                                if (Model.AnyPendingInvoice && !Model.PendingInvoiceHasPayments && Model.AllowCustomPaymentAmounts)
-                                {
-                                    <form method="get" asp-action="CancelUnpaidPendingInvoice" asp-route-payReqId="@Model.Id" class="mt-2 d-print-none">
-                                        <button class="btn btn-outline-secondary btn-lg w-100 text-nowrap" type="submit" text-translate="true">Cancel Invoice</button>
-                                    </form>
-                                }
-                            }
-                        }
-                    </noscript>
                 </section>
 
                 @if (!string.IsNullOrEmpty(Model.Description) && Model.Description != "<br>")
                 {
                     <section class="tile">
                         <h2 class="h4 mb-3" text-translate="true">Memo</h2>
-                        <div id="InvoiceDescription" v-pre>@Safe.RawRichText(Model.Description)</div>
+                        <div id="InvoiceDescription" v-html="srvModel.description"></div>
                     </section>
                 }
 
@@ -263,54 +205,6 @@
                             </table>
                         </div>
                     </template>
-                    <noscript>
-                        @if (Model.Invoices == null || !Model.Invoices.Any())
-                        {
-                            <p class="text-muted mb-0" text-translate="true">No payments have been made yet.</p>
-                        }
-                        else
-                        {
-                            @foreach (var invoice in Model.Invoices)
-                            {
-                                <div class="table-responsive my-0">
-                                    <table class="invoice table table-borderless">
-                                        <thead>
-                                        <tr>
-                                            <th class="fw-normal text-secondary" scope="col" text-translate="true">Invoice Id</th>
-                                            <th class="fw-normal text-secondary amount-col w-125px" text-translate="true">Amount</th>
-                                            <th class="fw-normal text-secondary text-end" text-translate="true">Status</th>
-                                        </tr>
-                                        </thead>
-                                        <tbody>
-                                        <tr>
-                                            <td><vc:truncate-center text="@invoice.Id" padding="7" classes="truncate-center-id" /></td>
-                                            <td class="amount-col">@invoice.AmountFormatted</td>
-                                            <td class="text-end text-print-default">
-                                                <span class="badge badge-@StatusClass(invoice.State)">@invoice.StateFormatted</span>
-                                            </td>
-                                        </tr>
-                                        @if (invoice.Payments != null && invoice.Payments.Any())
-                                        {
-                                            <tr>
-                                                <th class="fw-normal text-secondary" text-translate="true">Transaction</th>
-                                                <th class="fw-normal text-secondary amount-col" text-translate="true">Paid</th>
-                                                <th class="fw-normal text-secondary text-end" text-translate="true">Payment</th>
-                                            </tr>
-                                            @foreach (var payment in invoice.Payments)
-                                            {
-                                                <tr>
-                                                    <td class="text-break"><vc:truncate-center text="@payment.Id" link="@payment.Link" padding="7" classes="truncate-center-id" /></td>
-                                                    <td class="amount-col">@payment.PaidFormatted</td>
-                                                    <td class="text-end text-nowrap">@payment.AmountFormatted</td>
-                                                </tr>
-                                            }
-                                        }
-                                        </tbody>
-                                    </table>
-                                </div>
-                            }
-                        }
-                    </noscript>
                 </section>
             </div>
         </main>

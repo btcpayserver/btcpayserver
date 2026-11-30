@@ -60,6 +60,7 @@ namespace BTCPayServer.Plugins.PointOfSale.Controllers
             IRateLimitService rateLimitService,
             IAuthorizationService authorizationService,
             HtmlSanitizer htmlSanitizer,
+            RichTextHtmlSanitizer richTextHtmlSanitizer,
             Safe safe)
         {
             _currencies = currencies;
@@ -72,6 +73,7 @@ namespace BTCPayServer.Plugins.PointOfSale.Controllers
             _rateLimitService = rateLimitService;
             _authorizationService = authorizationService;
             _htmlSanitizer = htmlSanitizer;
+            _richTextHtmlSanitizer = richTextHtmlSanitizer;
             _safe = safe;
             StringLocalizer = stringLocalizer;
             FormDataService = formDataService;
@@ -87,6 +89,7 @@ namespace BTCPayServer.Plugins.PointOfSale.Controllers
         private readonly IRateLimitService _rateLimitService;
         private readonly IAuthorizationService _authorizationService;
         private readonly HtmlSanitizer _htmlSanitizer;
+        private readonly RichTextHtmlSanitizer _richTextHtmlSanitizer;
         private readonly Safe _safe;
         public FormDataService FormDataService { get; }
         public IStringLocalizer StringLocalizer { get; }
@@ -148,7 +151,7 @@ namespace BTCPayServer.Plugins.PointOfSale.Controllers
                 AppId = appId,
                 StoreId = store.Id,
                 HtmlMetaTags= settings.HtmlMetaTags,
-                Description = settings.Description,
+                Description = _richTextHtmlSanitizer.Sanitize(settings.Description ?? ""),
                 NotAvailable = StringLocalizer["Not available in Keypad POS"].Value
             });
         }

@@ -368,6 +368,15 @@ namespace BTCPayServer.Hosting
             app.UseMiddleware<UserLanguageMiddleware>();
             app.UseSession();
 
+            app.Use(async (context, next) =>
+            {
+                if (context.Request.Path.StartsWithSegments("/_blazor") && context.Request.IsCrossOrigin())
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+                await next(context);
+            });
             app.UseWebSockets();
 
             app.UseCookiePolicy(new CookiePolicyOptions()

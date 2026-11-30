@@ -14,17 +14,25 @@ namespace BTCPayServer
         /// <returns></returns>
         public static async Task<WebSocketReceiveResult> ReceiveAndPingAsync(this WebSocket webSocket, ArraySegment<byte> buffer, CancellationToken cancellationToken = default)
         {
-            var waiting = Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
-            var receiving = webSocket.ReceiveAsync(buffer, cancellationToken);
-wait:
-            var completed = await Task.WhenAny(waiting, receiving);
-            if (completed == waiting)
+            using var delayCancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            try
             {
-                await webSocket.SendAsync(Encoding.UTF8.GetBytes("ping"), WebSocketMessageType.Text, true, cancellationToken);
-                waiting = Task.Delay(TimeSpan.FromSeconds(25), cancellationToken);
-                goto wait;
+                var waiting = Task.Delay(TimeSpan.FromSeconds(30), delayCancel.Token);
+                var receiving = webSocket.ReceiveAsync(buffer, cancellationToken);
+wait:
+                var completed = await Task.WhenAny(waiting, receiving);
+                if (completed == waiting)
+                {
+                    await webSocket.SendAsync(Encoding.UTF8.GetBytes("ping"), WebSocketMessageType.Text, true, cancellationToken);
+                    waiting = Task.Delay(TimeSpan.FromSeconds(25), delayCancel.Token);
+                    goto wait;
+                }
+                return await receiving;
             }
-            return await receiving;
+            finally
+            {
+                delayCancel.Cancel();
+            }
         }
     }
 }

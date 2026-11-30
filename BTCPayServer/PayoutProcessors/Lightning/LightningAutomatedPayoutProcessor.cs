@@ -78,36 +78,49 @@ public class LightningAutomatedPayoutProcessor : BaseAutomatedPayoutProcessor<Li
 		});
 		if (res != MarkPayoutRequest.PayoutPaidResult.Ok)
             return InvalidState(payoutData.Id);
-        ResultVM result;
-        var claim = await _payoutHandler.ParseClaimDestination(blob.Destination, cancellationToken);
-        switch (claim.destination)
+        ResultVM result = null;
+        BOLT11PaymentRequest paymentRequest = null;
+        try
         {
-            case LNURLPayClaimDestinaton lnurlPayClaimDestinaton:
-                var lnurlResult = await GetInvoiceFromLNURL(payoutData, _payoutHandler, blob,
-                    lnurlPayClaimDestinaton, cancellationToken);
-                if (lnurlResult.Item2 is not null)
-                {
-                    result = lnurlResult.Item2;
-                }
-                else
-                {
-                    result = await TrypayBolt(lightningClient, blob, payoutData, lnurlResult.Item1, cancellationToken);
-                }
-                break;
+            var claim = await _payoutHandler.ParseClaimDestination(blob.Destination, cancellationToken);
+            switch (claim.destination)
+            {
+                case LNURLPayClaimDestinaton lnurlPayClaimDestinaton:
+                    (paymentRequest, result) = await GetInvoiceFromLNURL(payoutData, _payoutHandler, blob,
+                        lnurlPayClaimDestinaton, cancellationToken);
+                    break;
 
-            case BoltInvoiceClaimDestination item1:
-                result = await TrypayBolt(lightningClient, blob, payoutData, item1.PaymentRequest, cancellationToken);
-                break;
-            default:
-                result = new ResultVM
-                {
-                    PayoutId = payoutData.Id,
-                    Success = false,
-                    Destination = blob.Destination,
-                    Message = claim.error
-                };
-                break;
+                case BoltInvoiceClaimDestination item1:
+                    paymentRequest = item1.PaymentRequest;
+                    break;
+                default:
+                    result = new ResultVM
+                    {
+                        PayoutId = payoutData.Id,
+                        Success = false,
+                        Destination = blob.Destination,
+                        Message = claim.error
+                    };
+                    break;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
         }
+        catch (Exception ex)
+        {
+            result = new ResultVM
+            {
+                PayoutId = payoutData.Id,
+                Success = false,
+                Destination = blob.Destination,
+                Message = ex.Message
+            };
+        }
+
+        if (paymentRequest is null && payoutData.State == PayoutState.InProgress)
+            payoutData.State = PayoutState.AwaitingPayment;
+
+        if (paymentRequest is not null)
+            result = await TrypayBolt(lightningClient, blob, payoutData, paymentRequest, cancellationToken);
 
         if (result.Success is false && blob.NonInteractiveOnly)
             payoutData.State = PayoutState.Cancelled;

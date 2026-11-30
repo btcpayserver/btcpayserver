@@ -9,6 +9,7 @@ public class FormViewModel
 {
     public string StoreName { get; set; }
     public string FormName { get; set; }
+    [BindNever]
     public Form Form { get; set; }
     [BindNever]
     public string AspController { get; set; }

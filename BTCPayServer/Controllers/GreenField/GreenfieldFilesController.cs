@@ -42,6 +42,7 @@ public class GreenfieldFilesController(
     }
 
     [HttpPost("~/api/v1/files")]
+    [RequestSizeLimit(int.MaxValue)]
     public async Task<IActionResult> UploadFile(IFormFile file)
     {
         var userId = User.GetIdOrNull();

@@ -163,6 +163,7 @@ public class UIPluginManagerController(
     }
 
     [HttpPost("upload")]
+    [RequestSizeLimit(int.MaxValue, Order = -1)]
     public async Task<IActionResult> UploadPlugin(List<IFormFile> files)
     {
         foreach (var formFile in files.Where(file => file.Length > 0).Where(file => file.FileName.IsValidFileName()))

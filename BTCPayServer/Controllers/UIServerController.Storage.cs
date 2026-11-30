@@ -75,6 +75,7 @@ namespace BTCPayServer.Controllers
         }
 
         [HttpPost("server/files/upload")]
+        [RequestSizeLimit(int.MaxValue)]
         public async Task<IActionResult> CreateFiles(List<IFormFile> files)
         {
             if (files != null && files.Count > 0)

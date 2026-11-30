@@ -15,9 +15,12 @@ namespace BTCPayServer.Filters;
 public class UIControllerAntiforgeryTokenAttribute :
     Attribute,
     IFilterMetadata,
+    IOrderedFilter,
     IAntiforgeryPolicy,
     IAsyncAuthorizationFilter
 {
+    public int Order => 1000;
+
     public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
     {
         if (context.Result is AntiforgeryValidationFailedResult)

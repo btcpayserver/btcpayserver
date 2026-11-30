@@ -245,6 +245,7 @@ namespace BTCPayServer.Plugins.Translations
   "archived": "",
   "Archived Stores": "",
   "Assembly load": "",
+  "At most {0} currency pairs and {1} characters are allowed": "",
   "Attribution": "",
   "Authenticator": "",
   "Authenticator code": "",

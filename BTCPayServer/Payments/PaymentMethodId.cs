@@ -116,7 +116,7 @@ namespace BTCPayServer.Payments
         {
             str ??= "";
             str = str.Trim();
-            if (str.Length == 0)
+            if (str.Length == 0 || str.Length >= 100)
             {
                 paymentMethodId = null;
                 return false;

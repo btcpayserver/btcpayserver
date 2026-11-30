@@ -17,6 +17,7 @@ public class TextTemplate(string template)
     public static TextTemplate CreateUrlTemplate(string template) =>
         new TextTemplate(template)
         {
+            MaxTemplateLength = MaxUrlLength,
             MaxOutputLength = MaxUrlLength,
             NotFoundReplacement = path => $"{{{path}}}",
             ParsingErrorReplacement = path => $"{{{path}}}",
@@ -29,10 +30,13 @@ public class TextTemplate(string template)
 
     public Func<(string Path, string Value), string> Encode { get; set; } = v => v.Value;
     public bool EncodeFallbackReplacements { get; set; } = true;
+    public int? MaxTemplateLength { get; init; }
     public int? MaxOutputLength { get; init; }
 
     public string Render(JObject model)
     {
+        if (template.Length > MaxTemplateLength)
+            return string.Empty;
         model = (JObject)ToLowerCase(model);
         var result = new StringBuilder(MaxOutputLength is int maxLength
             ? Math.Min(template.Length, maxLength)

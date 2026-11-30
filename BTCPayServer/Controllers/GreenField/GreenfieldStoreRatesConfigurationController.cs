@@ -126,6 +126,13 @@ namespace BTCPayServer.Controllers.GreenField
         {
             var data = HttpContext.GetStoreData();
             var storeBlob = data.GetStoreBlob();
+            if (RateQueryLimits.IsExceeded(currencyPair is { Length: > 0 }
+                    ? currencyPair
+                    : storeBlob.DefaultCurrencyPairs.Select(pair => pair.ToString())))
+            {
+                ModelState.AddModelError(nameof(currencyPair), RateQueryLimits.Error);
+                return this.CreateValidationError(ModelState);
+            }
             // Fallback or not, the preview will be the same
             var blob = storeBlob.GetOrCreateRateSettings(true);
             var parsedCurrencyPairs = new HashSet<CurrencyPair>();

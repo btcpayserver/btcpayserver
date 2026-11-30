@@ -58,7 +58,10 @@ implementation.
   effect when useful.
 - Mention limitations, compatibility concerns, and follow-up work that affects
   users or operators.
-- Do not repeat the diff or include routine verification commands.
+- Describe only what changes; omit statements about behavior or settings that
+  remain unchanged.
+- Do not repeat the diff or include testing or validation details, such as test
+  runs, build results, checks, or verification commands.
 - Keep technical implementation details only when they are necessary for
   review or explain public behavior.
 - Add screenshots for visual changes and a short video or GIF for multi-step UI

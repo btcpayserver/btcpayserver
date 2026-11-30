@@ -348,7 +348,17 @@ public class UIStoreOnChainWalletsController(
         GenerateWalletResponse response;
         try
         {
-            response = await client.GenerateWalletAsync(request);
+            response = await client.GenerateWalletAsync(new GenerateWalletRequest
+            {
+                AccountNumber = request.AccountNumber,
+                ExistingMnemonic = request.ExistingMnemonic,
+                WordList = request.WordList,
+                WordCount = request.WordCount,
+                ScriptPubKeyType = request.ScriptPubKeyType,
+                Passphrase = request.Passphrase,
+                SavePrivateKeys = request.SavePrivateKeys,
+                AdditionalOptions = request.AdditionalOptions
+            });
             if (response == null)
             {
                 throw new Exception("Node unavailable");

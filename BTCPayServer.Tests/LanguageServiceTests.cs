@@ -499,9 +499,6 @@ namespace BTCPayServer.Tests
             await Expect(tester.Page.Locator(".translation-editor__translations-tab")).ToHaveAttributeAsync("aria-selected", "false");
             await Expect(originals).Not.ToBeVisibleAsync();
             Assert.Equal(2, JsonParser.ParseObject(await overrides.InputValueAsync()).Count);
-            await tester.Page.Locator(".translation-editor").EvaluateAsync(
-                "element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished))");
-            await tester.TakeScreenshot("translation-overrides.png");
             await tester.GoToServer(Views.Server.ServerNavPages.Translations);
             await InstalledRow("English").Locator(".installed-languages__select").ClickAsync();
             await InstalledRow("French").Locator(".installed-languages__uninstall").ClickAsync();

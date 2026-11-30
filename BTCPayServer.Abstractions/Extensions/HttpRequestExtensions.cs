@@ -18,6 +18,16 @@ public static class HttpRequestExtensions
         return new Uri(request.GetAbsoluteRoot());
     }
 
+    public static bool IsCrossOrigin(this HttpRequest request)
+    {
+        var origin = request.Headers.Origin.ToString();
+        if (origin.Length == 0)
+            return false;
+        return !Uri.TryCreate(origin, UriKind.Absolute, out var originUri) ||
+               !Uri.TryCreate($"{request.Scheme}://{request.Host.ToUriComponent()}", UriKind.Absolute, out var requestUri) ||
+               Uri.Compare(originUri, requestUri, UriComponents.SchemeAndServer, UriFormat.UriEscaped, StringComparison.OrdinalIgnoreCase) != 0;
+    }
+
     public static string GetCurrentUrl(this HttpRequest request)
     {
         return string.Concat(

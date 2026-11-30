@@ -43,6 +43,7 @@ public class SubscriberPortalViewModel
     public string StoreName { get; set; }
 
 
+    [BindNever]
     public PortalSessionData Data { get; set; }
     public (decimal Value, string Display) Refund { get; set; }
     public CreditViewModel Credit { get; set; }

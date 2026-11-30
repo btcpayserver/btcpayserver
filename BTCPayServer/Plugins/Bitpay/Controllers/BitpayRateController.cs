@@ -135,6 +135,13 @@ public class BitpayRateController : ControllerBase
             }
         }
 
+        if (RateQueryLimits.IsExceeded(currencyPairs))
+        {
+            var result = Ok(new BitpayErrorsModel { Error = RateQueryLimits.Error });
+            result.StatusCode = 400;
+            return result;
+        }
+
         var rules = store.GetStoreBlob().GetRateRules(_defaultRules);
         var pairs = new HashSet<CurrencyPair>();
         foreach (var currency in currencyPairs.Split(','))

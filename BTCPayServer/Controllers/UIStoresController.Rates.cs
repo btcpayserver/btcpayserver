@@ -34,17 +34,25 @@ public partial class UIStoresController
         model.StoreId = CurrentStore.Id;
 
         var storeBlob = CurrentStore.GetStoreBlob();
-        try
+        if (RateQueryLimits.IsExceeded(model.DefaultCurrencyPairs))
         {
-            var currencyPairs = model.DefaultCurrencyPairs?
-                .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
-                .Select(CurrencyPair.Parse)
-                .ToArray();
-            storeBlob.DefaultCurrencyPairs = currencyPairs;
+            ModelState.AddModelError(nameof(model.DefaultCurrencyPairs),
+                StringLocalizer[RateQueryLimits.ErrorMessage, RateQueryLimits.MaxPairs, RateQueryLimits.MaxLength]);
         }
-        catch
+        else
         {
-            ModelState.AddModelError(nameof(model.DefaultCurrencyPairs), StringLocalizer["Invalid currency pairs (should be for example: {0})", "BTC_USD,BTC_CAD,BTC_JPY"]);
+            try
+            {
+                var currencyPairs = model.DefaultCurrencyPairs?
+                    .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(CurrencyPair.Parse)
+                    .ToArray();
+                storeBlob.DefaultCurrencyPairs = currencyPairs;
+            }
+            catch
+            {
+                ModelState.AddModelError(nameof(model.DefaultCurrencyPairs), StringLocalizer["Invalid currency pairs (should be for example: {0})", "BTC_USD,BTC_CAD,BTC_JPY"]);
+            }
         }
         storeBlob.Spread = (decimal)model.Spread / 100.0m;
 
@@ -101,6 +109,12 @@ public partial class UIStoresController
             if (string.IsNullOrWhiteSpace(model.ScriptTest))
             {
                 ModelState.AddModelError(nameof(model.ScriptTest), StringLocalizer["Fill out currency pair to test for (like {0})", "BTC_USD,BTC_CAD"]);
+                return View(model);
+            }
+            if (RateQueryLimits.IsExceeded(model.ScriptTest))
+            {
+                ModelState.AddModelError(nameof(model.ScriptTest),
+                    StringLocalizer[RateQueryLimits.ErrorMessage, RateQueryLimits.MaxPairs, RateQueryLimits.MaxLength]);
                 return View(model);
             }
             var splitted = model.ScriptTest.Split(',', StringSplitOptions.RemoveEmptyEntries);

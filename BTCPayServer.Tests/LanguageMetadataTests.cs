@@ -67,6 +67,19 @@ public partial class LanguageServiceTests
             await Expect(login.Locator("html")).ToHaveAttributeAsync("dir", "rtl");
             await Expect(login.Locator("html[data-devenv]")).ToHaveCountAsync(hostEnvironment == "Development" ? 1 : 0);
             await Expect(login.Locator("html[asp-devenv]")).ToHaveCountAsync(0);
+
+            await row.Locator(".installed-languages__edit").ClickAsync();
+            var contribute = tester.Page.Locator(".translation-editor__contribute");
+            await Expect(contribute).Not.ToBeVisibleAsync();
+            await tester.Page.Locator(".translation-editor__overrides-tab").ClickAsync();
+            var expectedContributionUrl = $"https://github.com/btcpayserver/btcpayserver-translator/edit/main/{name.ToLowerInvariant()}.json";
+            await Expect(contribute).ToBeVisibleAsync();
+            await Expect(contribute).ToHaveAttributeAsync("href", expectedContributionUrl);
+            await tester.Page.Locator(".translation-editor__overrides").FillAsync("{invalid");
+            await tester.ClickPagePrimary();
+            await Expect(contribute).ToBeVisibleAsync();
+            await Expect(contribute).ToHaveAttributeAsync("href", expectedContributionUrl);
+            await tester.GoToServer(Views.Server.ServerNavPages.Translations);
         }
     }
 

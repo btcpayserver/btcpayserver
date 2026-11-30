@@ -121,6 +121,7 @@ public partial class LanguageServiceTests
         var localizer = tester.Server.PayTester.GetService<LocalizerService>();
         await localizer.CreateTranslation("Custom", "Custom");
         await tester.Page.GotoAsync(new Uri(tester.ServerUri, "server/translations/Custom").ToString());
+        await Expect(tester.Page.Locator(".translation-editor__contribute")).ToHaveCountAsync(0);
         var originals = tester.Page.Locator(".translation-editor__translations");
         var overrides = tester.Page.Locator(".translation-editor__overrides");
         await originals.FillAsync("""{"Password":"New original"}""");

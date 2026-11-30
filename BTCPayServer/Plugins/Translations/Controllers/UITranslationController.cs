@@ -140,7 +140,8 @@ public class UITranslationController(
         {
             Code = d.LanguageMetadata.Code,
             Rtl = d.LanguageMetadata.Rtl,
-            CanEditMetadata = d.Source == "Custom"
+            CanEditMetadata = d.Source == "Custom",
+            ContributionUrl = d.Source == "LanguagePack" ? await languagePackUpdateService.GetContributionUrl(translation) : null
         }.SetTranslations(translations));
     }
 
@@ -184,7 +185,10 @@ public class UITranslationController(
         if (!Translations.TryCreateFromJson(viewModel.Overrides, out var overrides, useSourceForEmptyValues: false))
             ModelState.AddModelError(nameof(viewModel.Overrides), StringLocalizer["Syntax error"]);
         if (!ModelState.IsValid)
+        {
+            viewModel.ContributionUrl = d.Source == "LanguagePack" ? await languagePackUpdateService.GetContributionUrl(translation) : null;
             return View(viewModel);
+        }
 
         await localizer.SaveOverrides(d, overrides, originals, viewModel.CanEditMetadata ? viewModel.GetMetadata() : null);
         TempData[WellKnownTempData.SuccessMessage] = StringLocalizer["Translation updated"].Value;

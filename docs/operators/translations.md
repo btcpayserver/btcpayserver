@@ -52,6 +52,9 @@ Language-pack originals are read-only, as are built-in English and file-loaded
 originals. Pack and file updates preserve their overrides. To reset a correction,
 remove its entry, clear its value, or set it equal to the original and save.
 
+For community packs, **Contribute on GitHub** opens the pack's source file so you
+can share generally useful corrections with everyone.
+
 ![Local translation overrides](./img/Translations/08_Translation_overrides.png)
 
 ## Translating BTCPay Server

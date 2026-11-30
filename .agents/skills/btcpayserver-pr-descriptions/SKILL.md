@@ -19,22 +19,7 @@ A change affects the Greenfield API contract when it changes or adds API routes,
 
 ## PR description requirements
 
-Write for users, merchants, operators, support contributors, translators, and reviewers who need to understand the outcome rather than the implementation.
-
-The description should:
-
-- Explain user-visible behavior, workflows, settings, permissions, API behavior, or operational impact in plain language.
-- Explain why the change matters.
-- Describe the practical before-and-after effect when useful.
-- Mention limitations, compatibility concerns, or follow-up work that affects users or operators.
-- Avoid simply repeating the diff.
-- Avoid routine verification commands unless they are specifically useful to the reader.
-- Include technical implementation details only when they are needed for review or to explain public behavior.
-- Include screenshots for visual changes.
-- Include a short video or GIF for multi-step UI flows when practical.
-- Briefly explain when useful visual evidence cannot be provided.
-
-When the change affects the Greenfield API, describe relevant API-facing behavior and compatibility implications based on `docs/maintainers/greenfield-api.md`.
+Follow the [Pull Requests conventions](../../../docs/maintainers/coding-conventions.md#pull-requests). The maintainer handbook is the source of truth for description content and style.
 
 ## GitHub CLI formatting
 

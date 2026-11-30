@@ -47,6 +47,7 @@ public static class TimeZones
         if (zones.TryGetValue(id, out zone))
             return true;
         abbreviations.TryGetValue(id, out var fullName);
-        return zones.TryGetValue(fullName ?? id, out zone);
+        return zones.TryGetValue(fullName ?? id, out zone) ||
+               TimeZoneInfo.TryFindSystemTimeZoneById(fullName ?? id, out zone);
     }
 }

@@ -20,7 +20,7 @@ namespace BTCPayServer.Client.Models
         public byte[] UID { get; set; }
         [JsonConverter(typeof(StringEnumConverter))]
         public OnExistingBehavior? OnExisting { get; set; }
-        [JsonExtensionData]
+        [JsonExtensionData(ReadData = false)]
         public IDictionary<string, JToken> AdditionalData { get; set; } = new Dictionary<string, JToken>();
     }
     public class RegisterBoltcardResponse

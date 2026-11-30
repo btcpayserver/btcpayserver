@@ -17,6 +17,7 @@
                 "summary": "Link a boltcard to a pull payment",
                 "description": "Linking a boltcard to a pull payment will allow you to pay via NFC with it, the money will be sent from the pull payment. The boltcard keys are generated using [Deterministic Boltcard Key Generation](https://github.com/boltcard/boltcard/blob/main/docs/DETERMINISTIC.md).",
                 "requestBody": {
+                    "description": "The JSON request body must not exceed 16 KiB. Unknown properties are ignored.",
                     "content": {
                         "application/json": {
                             "schema": {
@@ -95,6 +96,9 @@
                                 }
                             }
                         }
+                    },
+                    "413": {
+                        "description": "The request body exceeds 16 KiB."
                     },
                     "404": {
                         "description": "The pull payment has not been found. Well-known error code is: `pullpayment-not-found`",

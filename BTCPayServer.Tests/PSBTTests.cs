@@ -161,6 +161,7 @@ namespace BTCPayServer.Tests
             psbtParsed.Inputs[0].HDKeyPaths.Clear();
             var skeletonPSBT = psbtParsed;
 
+            await s.FillAlertDialog("", () => s.ClickCancel());
             await s.GoToStore(cold.storeId);
             await s.GoToWallet(s.WalletId, navPages: Views.Wallets.WalletsNavPages.PSBT);
             await s.Page.Locator("[name='PSBT']").FillAsync(skeletonPSBT.ToBase64());

@@ -19,6 +19,12 @@
             color: var(--btcpay-secondary-text-active);
             background-color: var(--btcpay-secondary-bg-active);
         }
+        .wallet-psbt__navigation {
+            display: contents;
+        }
+        .wallet-psbt__actions {
+            background-color: var(--btcpay-wizard-bg);
+        }
     </style>
 }
 
@@ -29,6 +35,7 @@
     <script src="~/vendor/ur-registry/urlib.min.js" asp-append-version="true"></script>
     <script src="~/vendor/bbqr/bbqr.iife.js" asp-append-version="true"></script>
     <script src="~/vendor/vue-qrcode-reader/VueQrcodeReader.umd.min.js" asp-append-version="true"></script>
+    <script src="~/js/wallet/psbt-ready.js" asp-append-version="true"></script>
 
     <script>
         hljs.initHighlightingOnLoad();
@@ -76,12 +83,53 @@
 }
 
 @section Navbar {
-	<partial name="_BackAndReturn" model="Model" />
+    <div class="wallet-psbt__navigation">
+        <partial name="_BackAndReturn" model="Model" />
+    </div>
 }
 
 <header class="text-center mb-3">
     <h1>@ViewData["Title"]</h1>
 </header>
+
+@if (isReady)
+{
+    <ol class="list-unstyled d-flex justify-content-center gap-3 text-secondary mb-3">
+        <li text-translate="true">1. Details</li>
+        <li text-translate="true">2. Sign</li>
+        <li class="fw-bold text-body" aria-current="step" text-translate="true">3. Broadcast</li>
+    </ol>
+    <div class="wallet-psbt__notice alert alert-warning" role="status">
+        <h2 class="h5" text-translate="true">Your transaction has not been sent</h2>
+        <p class="mb-0" permission="@WalletPolicies.CanBroadcastWalletTransactions" text-translate="true">Signing is complete. Review the details, then broadcast the transaction to send it.</p>
+        <p class="mb-0" not-permission="@WalletPolicies.CanBroadcastWalletTransactions" text-translate="true">Transaction is fully signed, but broadcasting is restricted for your role.</p>
+    </div>
+    <form method="post" asp-action="WalletPSBTReady" asp-route-walletId="@walletId"
+          class="wallet-psbt__actions sticky-top py-3 mb-3"
+          data-leave-message="@StringLocalizer["Your transaction has not been sent. Leave without broadcasting?"]"
+          permission="@WalletPolicies.CanBroadcastWalletTransactions">
+        <input type="hidden" asp-for="SigningKey" />
+        <input type="hidden" asp-for="UseHotWallet" />
+        <input type="hidden" asp-for="SigningKeyPath" />
+        <partial name="SigningContext" for="SigningContext" />
+        <input type="hidden" asp-for="ReturnUrl" />
+        <input type="hidden" asp-for="BackUrl" />
+        <div class="d-flex flex-column flex-sm-row flex-wrap justify-content-center align-items-sm-center gap-2">
+            @if (!string.IsNullOrEmpty(Model.SigningContext?.PayJoinBIP21))
+            {
+                <span permission="@($"{WalletPolicies.CanBroadcastWalletTransactions},{WalletPolicies.CanSignWalletTransactions}")" and-mode="true">
+                    <button type="submit" class="btn btn-primary" name="command" value="payjoin" text-translate="true">Broadcast (Payjoin)</button>
+                    <span class="mx-2">or</span>
+                </span>
+                <button type="submit" class="btn btn-secondary" name="command" value="broadcast" text-translate="true">Broadcast (Simple)</button>
+            }
+            else
+            {
+                <button id="BroadcastTransaction" type="submit" class="wallet-psbt__broadcast btn btn-primary" name="command" value="broadcast" text-translate="true">Broadcast transaction</button>
+            }
+        </div>
+    </form>
+}
 
 <partial name="_PSBTInfo" model="Model" />
 
@@ -112,33 +160,7 @@
         </div>
     </form>
 }
-else if (isReady)
-{
-    <form method="post" asp-action="WalletPSBTReady" asp-route-walletId="@walletId" class="my-5" permission="@WalletPolicies.CanBroadcastWalletTransactions">
-        <input type="hidden" asp-for="SigningKey" />
-        <input type="hidden" asp-for="UseHotWallet" />
-        <input type="hidden" asp-for="SigningKeyPath" />
-        <partial name="SigningContext" for="SigningContext" />
-        <input type="hidden" asp-for="ReturnUrl" />
-        <input type="hidden" asp-for="BackUrl" />
-        <div class="d-flex flex-column flex-sm-row flex-wrap justify-content-center align-items-sm-center">
-            @if (!string.IsNullOrEmpty(Model.SigningContext?.PayJoinBIP21))
-            {
-                <span permission="@($"{WalletPolicies.CanBroadcastWalletTransactions},{WalletPolicies.CanSignWalletTransactions}")" and-mode="true">
-                    <button type="submit" class="btn btn-primary mb-3 mb-sm-0 me-sm-2" name="command" value="payjoin" text-translate="true">Broadcast (Payjoin)</button>
-                    <span class="mx-2">or</span>
-                </span>
-                <button type="submit" class="btn btn-secondary" name="command" value="broadcast" text-translate="true">Broadcast (Simple)</button>
-            }
-            else
-            {
-                <button id="BroadcastTransaction" type="submit" class="wallet-psbt__broadcast btn btn-primary" name="command" value="broadcast" text-translate="true">Broadcast transaction</button>
-            }
-        </div>
-    </form>
-    <p class="lead text-secondary mt-5" not-permission="@WalletPolicies.CanBroadcastWalletTransactions" text-translate="true">Transaction is fully signed, but broadcasting is restricted for your role.</p>
-}
-else
+else if (!isReady)
 {
     <p class="lead text-secondary mt-5" text-translate="true">Export the PSBT for your wallet, sign it, then import the signed PSBT here. Broadcasting through BTCPay requires separate permission.</p>
 }

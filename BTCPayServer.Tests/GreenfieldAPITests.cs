@@ -3440,6 +3440,52 @@ namespace BTCPayServer.Tests
                 }.ToJson(),
                 patchedTransaction.Labels.ToJson()
             );
+
+            var transactionId = txdata.TransactionHash.ToString();
+            var uppercaseTransactionId = transactionId.ToUpperInvariant();
+            var mixedCaseTransactionId = transactionId[..32].ToUpperInvariant() + transactionId[32..];
+            Assert.NotEqual(transactionId, uppercaseTransactionId);
+            foreach (var (id, name) in new[]
+                     {
+                         (uppercaseTransactionId, "uppercase"),
+                         (mixedCaseTransactionId, "mixed case"),
+                         (transactionId, "lowercase")
+                     })
+            {
+                var comment = $"{name} comment";
+                var label = $"{name} label";
+                patchedTransaction = await client.PatchOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, id,
+                    new PatchOnChainTransactionRequest { Comment = comment, Labels = [label] });
+                Assert.Equal(comment, patchedTransaction.Comment);
+                Assert.Contains(label, patchedTransaction.Labels);
+
+                foreach (var lookupId in new[] { transactionId, uppercaseTransactionId, mixedCaseTransactionId })
+                {
+                    var fetchedTransaction = await client.GetOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, lookupId);
+                    Assert.Equal(comment, fetchedTransaction.Comment);
+                    Assert.Contains(label, fetchedTransaction.Labels);
+                    Assert.Contains("test label", fetchedTransaction.Labels);
+                }
+
+                var historyTransaction = Assert.Single(
+                    await client.ShowOnChainWalletTransactions(walletId.StoreId, walletId.CryptoCode),
+                    item => item.TransactionHash == txdata.TransactionHash);
+                Assert.Equal(comment, historyTransaction.Comment);
+                Assert.Contains(label, historyTransaction.Labels);
+                Assert.Equal(txdata.TransactionHash, Assert.Single(
+                    await client.ShowOnChainWalletTransactions(walletId.StoreId, walletId.CryptoCode, labelFilter: label)).TransactionHash);
+            }
+
+            await client.PatchOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode,
+                unknownTransactionHash.ToString().ToUpperInvariant(),
+                new PatchOnChainTransactionRequest { Comment = "updated pending transaction", Labels = ["uppercase pending"] }, true);
+            forcedTransaction = await client.PatchOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode,
+                unknownTransactionHash.ToString(), new PatchOnChainTransactionRequest(), true);
+            Assert.Equal("updated pending transaction", forcedTransaction.Comment);
+            Assert.Contains("pending", forcedTransaction.Labels);
+            Assert.Contains("uppercase pending", forcedTransaction.Labels);
+            await AssertEx.AssertApiError("transaction-not-found", () =>
+                client.GetOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, unknownTransactionHash.ToString()));
 #pragma warning restore CS0612 // Type or member is obsolete
             await AssertHttpError(403, async () =>
             {

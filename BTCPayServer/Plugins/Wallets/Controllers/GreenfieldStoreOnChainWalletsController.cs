@@ -240,6 +240,7 @@ namespace BTCPayServer.Controllers.Greenfield
                 return this.CreateAPIError(404, "transaction-not-found", "The transaction was not found.");
             }
 
+            transactionId = transactionHash.ToString();
             var walletId = new WalletId(storeId, network.CryptoCode);
             var walletTransactionsInfoAsync =
                 (await walletRepository.GetWalletTransactionsInfo(walletId, new[] { transactionId })).Values
@@ -274,6 +275,7 @@ namespace BTCPayServer.Controllers.Greenfield
                 return this.CreateAPIError(404, "transaction-not-found", "The transaction was not found.");
             }
 
+            transactionId = transactionHash.ToString();
             var walletId = new WalletId(storeId, network.CryptoCode);
             var txObjectId = new WalletObjectId(walletId, WalletObjectData.Types.Tx, transactionId);
 

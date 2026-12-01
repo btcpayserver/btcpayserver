@@ -72,6 +72,8 @@ namespace BTCPayServer.Models
                 var tz = FilterCommand.Substring("set-timezone:".Length);
                 if (TimeZones.TryGet(tz) is { } tzo)
                     search.SetFilter("timezone", tzo.Id);
+                else if (TimeZones.TryGet(search.GetExplicitTimeZone() ?? "") is null)
+                    search.SetFilter("timezone", TimeZoneInfo.Utc.Id);
             }
 
             if (FilterCommand.StartsWith("unset:"))

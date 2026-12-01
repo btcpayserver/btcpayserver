@@ -18,7 +18,6 @@ namespace BTCPayServer.Services.Wallets
         readonly IOptions<MemoryCacheOptions> _Options;
         public BTCPayWalletProvider(ExplorerClientProvider client,
                                     IOptions<MemoryCacheOptions> memoryCacheOption,
-                                    Data.ApplicationDbContextFactory dbContextFactory,
                                     BTCPayNetworkProvider networkProvider,
                                     NBXplorerConnectionFactory nbxplorerConnectionFactory,
                                     WalletRepository walletRepository,
@@ -37,7 +36,7 @@ namespace BTCPayServer.Services.Wallets
                 var explorerClient = _Client.GetExplorerClient(network.CryptoCode);
                 if (explorerClient == null)
                     continue;
-                _Wallets.Add(network.CryptoCode.ToUpperInvariant(), new BTCPayWallet(explorerClient, new MemoryCache(_Options), network, WalletRepository, dashboard, dbContextFactory, nbxplorerConnectionFactory, Logs));
+                _Wallets.Add(network.CryptoCode.ToUpperInvariant(), new BTCPayWallet(explorerClient, new MemoryCache(_Options), network, WalletRepository, dashboard, nbxplorerConnectionFactory, Logs));
             }
         }
 

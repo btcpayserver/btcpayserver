@@ -8,7 +8,6 @@ using BTCPayServer.Data;
 using BTCPayServer.HostedServices;
 using BTCPayServer.Logging;
 using Dapper;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using NBitcoin;
@@ -75,7 +74,7 @@ namespace BTCPayServer.Services.Wallets
         public BTCPayWallet(ExplorerClient client, IMemoryCache memoryCache, BTCPayNetwork network,
             WalletRepository walletRepository,
             NBXplorerDashboard dashboard,
-            ApplicationDbContextFactory dbContextFactory, NBXplorerConnectionFactory nbxplorerConnectionFactory, Logs logs)
+            NBXplorerConnectionFactory nbxplorerConnectionFactory, Logs logs)
         {
             ArgumentNullException.ThrowIfNull(client);
             ArgumentNullException.ThrowIfNull(memoryCache);
@@ -84,14 +83,12 @@ namespace BTCPayServer.Services.Wallets
             _Network = network;
             WalletRepository = walletRepository;
             Dashboard = dashboard;
-            _dbContextFactory = dbContextFactory;
             NbxplorerConnectionFactory = nbxplorerConnectionFactory;
             _MemoryCache = memoryCache;
         }
 
 
         private readonly BTCPayNetwork _Network;
-        private readonly ApplicationDbContextFactory _dbContextFactory;
 
         public BTCPayNetwork Network
         {
@@ -154,48 +151,10 @@ namespace BTCPayServer.Services.Wallets
             });
         }
 
-        public async Task<TransactionResult> GetTransactionAsync(uint256 txId, bool includeOffchain = false, CancellationToken cancellation = default(CancellationToken))
+        public Task<TransactionResult> GetTransactionAsync(uint256 txId, CancellationToken cancellation = default(CancellationToken))
         {
             ArgumentNullException.ThrowIfNull(txId);
-            var tx = await _Client.GetTransactionAsync(txId, cancellation);
-            if (tx is null && includeOffchain)
-            {
-                var offchainTx = await GetOffchainTransactionAsync(txId);
-                if (offchainTx != null)
-                    tx = new TransactionResult()
-                    {
-                        Confirmations = -1,
-                        TransactionHash = offchainTx.GetHash(),
-                        Transaction = offchainTx
-                    };
-            }
-            return tx;
-        }
-
-        public async Task<Transaction> GetOffchainTransactionAsync(uint256 txid)
-        {
-            using var ctx = this._dbContextFactory.CreateContext();
-            var txData = await ctx.OffchainTransactions.FindAsync(txid.ToString());
-            if (txData is null)
-                return null;
-            return Transaction.Load(txData.Blob, this._Network.NBitcoinNetwork);
-        }
-        public async Task SaveOffchainTransactionAsync(Transaction tx)
-        {
-            using var ctx = this._dbContextFactory.CreateContext();
-            ctx.OffchainTransactions.Add(new OffchainTransactionData()
-            {
-                Id = tx.GetHash().ToString(),
-                Blob = tx.ToBytes()
-            });
-            try
-            {
-                await ctx.SaveChangesAsync();
-            }
-            // Already in db
-            catch (DbUpdateException)
-            {
-            }
+            return _Client.GetTransactionAsync(txId, cancellation);
         }
 
         public void InvalidateCache(DerivationStrategyBase strategy)

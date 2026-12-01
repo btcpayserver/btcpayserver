@@ -578,12 +578,10 @@ namespace BTCPayServer
                 .Where(p => p is not null);
         }
 
-        public static async Task<Dictionary<uint256, TransactionResult>> GetTransactions(this BTCPayWallet client, uint256[] hashes, bool includeOffchain = false, CancellationToken cts = default(CancellationToken))
+        public static async Task<Dictionary<uint256, TransactionResult>> GetTransactions(this BTCPayWallet client, uint256[] hashes, CancellationToken cts = default(CancellationToken))
         {
             hashes = hashes.Distinct().ToArray();
-            var transactions = hashes
-                                        .Select(async o => await client.GetTransactionAsync(o, includeOffchain, cts))
-                                        .ToArray();
+            var transactions = hashes.Select(o => client.GetTransactionAsync(o, cts)).ToArray();
             await Task.WhenAll(transactions).ConfigureAwait(false);
             return transactions.Select(t => t.Result).Where(t => t != null).ToDictionary(o => o.Transaction.GetHash());
         }

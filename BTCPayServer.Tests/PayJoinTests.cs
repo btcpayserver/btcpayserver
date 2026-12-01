@@ -20,6 +20,7 @@ using BTCPayServer.Services.Invoices;
 using BTCPayServer.Services.Wallets;
 using BTCPayServer.Views.Wallets;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using NBitcoin;
 using NBitcoin.Payment;
 using NBitpayClient;
@@ -420,18 +421,11 @@ namespace BTCPayServer.Tests
                 await TestUtils.EventuallyAsync(async () =>
                 {
                     var invoice = await invoiceRepository.GetInvoice(invoiceId);
-                    var payments = invoice.GetPayments(false);
-                    Assert.Equal(2, payments.Count);
-                    var originalPayment = payments[0];
-                    var coinjoinPayment = payments[1];
-                    Assert.Equal(-1,
-                        handler.ParsePaymentDetails(originalPayment.Details).ConfirmationCount);
-
+                    var coinjoinPayment = Assert.Single(invoice.GetPayments(false));
                     coinjoinPaymentData = handler.ParsePaymentDetails(coinjoinPayment.Details);
                     Assert.Equal(0, coinjoinPaymentData.ConfirmationCount);
-                    Assert.False(originalPayment.Accounted);
                     Assert.True(coinjoinPayment.Accounted);
-                    Assert.Equal(originalPayment.Value,
+                    Assert.Equal(invoice.PayjoinProposals[coinjoinPayment.PaymentMethodId.ToString()].Amount,
                         coinjoinPayment.Value);
                 });
 
@@ -739,13 +733,19 @@ namespace BTCPayServer.Tests
                             Assert.False(await payjoinRepository.TryUnlock(receiverCoin.Outpoint));
                     }
 
-                    if (vector.InvoicePaid)
+                    if (vector.InvoicePaid && vector.OriginalTxBroadcasted)
                     {
                         await TestUtils.EventuallyAsync(async () =>
                         {
                             invoice = await receiverUser.BitPay.GetInvoiceAsync(invoice.Id);
                             Assert.Equal("paid", invoice.Status);
                         });
+                    }
+                    else if (vector.ExpectedError is null)
+                    {
+                        var pendingInvoice = await tester.PayTester.GetService<InvoiceRepository>().GetInvoice(invoice.Id);
+                        Assert.Equal(InvoiceStatus.New, pendingInvoice.Status);
+                        Assert.Empty(pendingInvoice.GetPayments(false));
                     }
 
                     psbt.Finalize();
@@ -1168,14 +1168,12 @@ retry:
                 //broadcast the payjoin
                 var res = (await tester.ExplorerClient.BroadcastAsync(Invoice7Coin6Response1TxSigned));
                 Assert.True(res.Success);
-                var handler = handlers.GetBitcoinHandler("BTC");
                 // Paid with coinjoin
                 await TestUtils.EventuallyAsync(async () =>
                 {
                     var invoiceEntity = await tester.PayTester.GetService<InvoiceRepository>().GetInvoice(invoice7.Id);
                     Assert.Equal(InvoiceStatus.Processing, invoiceEntity.Status);
-                    Assert.Contains(invoiceEntity.GetPayments(false), p => p.Accounted &&
-                                                                      handler.ParsePaymentDetails(p.Details).PayjoinInformation is null);
+                    Assert.Single(invoiceEntity.GetPayments(true));
                 });
                 ////Assert.Contains(receiverWalletPayJoinState.GetRecords(), item => item.InvoiceId == invoice7.Id && item.TxSeen);
 
@@ -1204,11 +1202,19 @@ retry:
                     var invoiceEntity = await tester.PayTester.GetService<InvoiceRepository>().GetInvoice(invoice7.Id);
                     Assert.Equal(InvoiceStatus.New, invoiceEntity.Status);
                     Assert.True(invoiceEntity.GetPayments(false).All(p => !p.Accounted));
-                    ourOutpoint = invoiceEntity.GetAllBitcoinPaymentData(handler, false).First().PayjoinInformation.ContributedOutPoints[0];
+                    ourOutpoint = Invoice7Coin6Response1TxSigned.Inputs.Single(i => i.PrevOut != coin6.OutPoint).PrevOut;
                 });
+                // Reservations now belong to the fallback broadcaster, not invoice monitoring.
+                await using (var db = tester.PayTester.GetService<ApplicationDbContextFactory>().CreateContext())
+                {
+                    var plannedId = $"BTC-{invoice7Coin6Tx.GetHash()}";
+                    await db.PlannedTransactions.Where(p => p.Id == plannedId)
+                        .ExecuteUpdateAsync(s => s.SetProperty(p => p.BroadcastAt, DateTimeOffset.UtcNow.AddSeconds(-1)));
+                }
+                await tester.PayTester.GetService<DelayedTransactionBroadcaster>().ProcessAll();
                 var payjoinRepository = tester.PayTester.GetService<UTXOLocker>();
-                // The outpoint should now be available for next pj selection
-                Assert.False(await payjoinRepository.TryUnlock(ourOutpoint));
+                // Rejected fallbacks retain their reservations for another broadcast attempt.
+                Assert.Contains(ourOutpoint, await payjoinRepository.FindLocks([ourOutpoint]));
             }
         }
     }

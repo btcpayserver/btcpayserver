@@ -10,6 +10,7 @@ using BTCPayServer.JsonConverters;
 using BTCPayServer.Models;
 using BTCPayServer.Payments;
 using BTCPayServer.Payments.Bitcoin;
+using BTCPayServer.Payments.PayJoin;
 using BTCPayServer.Rating;
 using BTCPayServer.Services.Rates;
 using Microsoft.AspNetCore.Mvc;
@@ -298,6 +299,7 @@ namespace BTCPayServer.Services.Invoices
         public DateTimeOffset InvoiceTime { get; set; }
         public DateTimeOffset ExpirationTime { get; set; }
         public InvoiceMetadata Metadata { get; set; }
+        public Dictionary<string, PayjoinProposal> PayjoinProposals { get; set; }
         [JsonIgnore]
         public decimal Price { get; set; }
         [JsonIgnore]

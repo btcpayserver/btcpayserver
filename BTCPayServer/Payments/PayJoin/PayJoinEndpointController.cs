@@ -9,7 +9,6 @@ using System.Text;
 using System.Threading.Tasks;
 using BTCPayServer.BIP78.Sender;
 using BTCPayServer.Data;
-using BTCPayServer.Events;
 using BTCPayServer.Filters;
 using BTCPayServer.HostedServices;
 using BTCPayServer.Logging;
@@ -84,15 +83,12 @@ namespace BTCPayServer.Payments.PayJoin
         private readonly InvoiceRepository _invoiceRepository;
         private readonly WalletRepository _walletRepository;
         private readonly ExplorerClientProvider _explorerClientProvider;
-        private readonly BTCPayWalletProvider _btcPayWalletProvider;
         private readonly UTXOLocker _utxoLocker;
-        private readonly EventAggregator _eventAggregator;
         private readonly NBXplorerDashboard _dashboard;
         private readonly DelayedTransactionBroadcaster _broadcaster;
         private readonly BTCPayServerEnvironment _env;
         private readonly WalletReceiveService _walletReceiveService;
         private readonly StoreRepository _storeRepository;
-        private readonly PaymentService _paymentService;
         private readonly PaymentMethodHandlerDictionary _handlers;
 
         public Logs Logs { get; }
@@ -100,30 +96,24 @@ namespace BTCPayServer.Payments.PayJoin
         public PayJoinEndpointController(
             InvoiceRepository invoiceRepository, ExplorerClientProvider explorerClientProvider,
             WalletRepository walletRepository,
-            BTCPayWalletProvider btcPayWalletProvider,
             UTXOLocker utxoLocker,
-            EventAggregator eventAggregator,
             NBXplorerDashboard dashboard,
             DelayedTransactionBroadcaster broadcaster,
             BTCPayServerEnvironment env,
             WalletReceiveService walletReceiveService,
             StoreRepository storeRepository,
-            PaymentService paymentService,
             PaymentMethodHandlerDictionary handlers,
             Logs logs)
         {
             _invoiceRepository = invoiceRepository;
             _walletRepository = walletRepository;
             _explorerClientProvider = explorerClientProvider;
-            _btcPayWalletProvider = btcPayWalletProvider;
             _utxoLocker = utxoLocker;
-            _eventAggregator = eventAggregator;
             _dashboard = dashboard;
             _broadcaster = broadcaster;
             _env = env;
             _walletReceiveService = walletReceiveService;
             _storeRepository = storeRepository;
-            _paymentService = paymentService;
             _handlers = handlers;
             Logs = logs;
         }
@@ -254,7 +244,6 @@ namespace BTCPayServer.Payments.PayJoin
             Dictionary<OutPoint, UTXO> selectedUTXOs = new Dictionary<OutPoint, UTXO>();
             PSBTOutput? originalPaymentOutput = null;
             BitcoinAddress? paymentAddress = null;
-            (KeyPath KeyPath, int KeyIndex)? paymentAddressIndex = null;
             InvoiceEntity? invoice = null;
             DerivationStrategyBase? accountDerivation = null;
             WalletId? walletId = null;
@@ -263,7 +252,6 @@ namespace BTCPayServer.Payments.PayJoin
                 due = null;
                 originalPaymentOutput = null;
                 paymentAddress = null;
-                paymentAddressIndex = null;
                 invoice = null;
                 accountDerivation = null;
                 walletId = null;
@@ -323,7 +311,8 @@ namespace BTCPayServer.Payments.PayJoin
                     if (lockedInvoice)
                         // Recheck after taking the lock in case another request just completed.
                         invoice = await _invoiceRepository.GetInvoice(invoice.Id);
-                    if (!lockedInvoice || invoice is null || invoice.GetAllBitcoinPaymentData(handler, false).Any())
+                    if (!lockedInvoice || invoice is null || invoice.GetAllBitcoinPaymentData(handler, false).Any() ||
+                        invoice.PayjoinProposals?.ContainsKey(paymentMethodId.ToString()) is true)
                     {
                         ctx.DoNotBroadcast();
                         return UnprocessableEntity(CreatePayjoinError("already-paid",
@@ -332,14 +321,11 @@ namespace BTCPayServer.Payments.PayJoin
                     ctx.Invoice = invoice;
 
                     paymentAddress = BitcoinAddress.Create(paymentMethod.Destination, network.NBitcoinNetwork);
-                    paymentAddressIndex = (paymentDetails.KeyPath, paymentDetails.KeyIndex);
                 }
                 else if (walletReceiveMatch is not null)
                 {
                     due = Money.Zero;
                     paymentAddress = walletReceiveMatch.Item2.Address;
-                    // Old versions of NBX doesn't have the Index property, we can remove ?? (int)walletReceiveMatch.Item2.KeyPath.Indexes.Last() later.
-                    paymentAddressIndex = (walletReceiveMatch.Item2.KeyPath, walletReceiveMatch.Item2.Index ?? (int)walletReceiveMatch.Item2.KeyPath.Indexes.Last());
                 }
 
 
@@ -373,7 +359,6 @@ namespace BTCPayServer.Payments.PayJoin
             }
 
             if (paymentAddress is null ||
-                paymentAddressIndex is null ||
                 walletId is null ||
                 accountDerivation is null ||
                 originalPaymentOutput is null)
@@ -518,51 +503,27 @@ namespace BTCPayServer.Payments.PayJoin
                 }
             }
 
-            // Add the transaction to the payments with a confirmation of -1.
-            // This will make the invoice paid even if the user do not
-            // broadcast the payjoin.
-
-            var outpoint = new OutPoint(ctx.OriginalTransaction.GetHash(), originalPaymentOutput.Index);
-            var details = new BitcoinLikePaymentData(outpoint, ctx.OriginalTransaction.RBF, paymentAddressIndex.Value.KeyPath, paymentAddressIndex.Value.KeyIndex)
+            var payjoinHash = GetExpectedHash(newPsbt, coins);
+            var contributedOutpoints = selectedUTXOs.Keys.ToArray();
+            await _broadcaster.Schedule(DateTimeOffset.UtcNow + OriginalBroadcastDelay, ctx.OriginalTransaction, network,
+                payjoinHash, contributedOutpoints);
+            // Persist the accounting rule before exposing the receiver's signatures.
+            // Negotiation itself is not an invoice payment.
+            if (invoice is not null &&
+                !await _invoiceRepository.TryAddPayjoinProposal(invoice.Id, handler.PaymentMethodId, new PayjoinProposal
+                {
+                    Outpoint = new OutPoint(payjoinHash, originalPaymentOutput.Index),
+                    Amount = (originalPaymentOutput.Value - ourFeeContribution).ToDecimal(MoneyUnit.BTC)
+                }))
             {
-                ConfirmationCount = -1,
-                PayjoinInformation = new PayjoinInformation()
-                {
-                    CoinjoinTransactionHash = GetExpectedHash(newPsbt, coins),
-                    CoinjoinValue = originalPaymentOutput.Value - ourFeeContribution,
-                    ContributedOutPoints = selectedUTXOs.Select(o => o.Key).ToArray()
-                }
-            };
-
-            if (invoice is not null)
-            {
-                var originalPaymentData = new Data.PaymentData()
-                {
-                    Id = outpoint.ToString(),
-                    Created = DateTimeOffset.UtcNow,
-                    Status = PaymentStatus.Processing,
-                    Amount = ((Money)originalPaymentOutput.Value).ToDecimal(MoneyUnit.BTC),
-                    Currency = network.CryptoCode
-                }.Set(invoice, handler, details);
-                var payment = await _paymentService.AddPayment(originalPaymentData, [outpoint.Hash.ToString()]);
-                if (payment is null)
-                {
-                    return UnprocessableEntity(CreatePayjoinError("already-paid",
-                        $"The original transaction has already been accounted"));
-                }
-                _eventAggregator.Publish(new InvoiceEvent(invoice, InvoiceEvent.ReceivedPayment) { Payment = payment });
+                return UnprocessableEntity(CreatePayjoinError("already-paid", "This invoice already has a payjoin proposal"));
             }
-            await _btcPayWalletProvider.GetWallet(network).SaveOffchainTransactionAsync(ctx.OriginalTransaction);
 
             foreach (var utxo in selectedUTXOs)
             {
                 await _walletRepository.AddWalletTransactionAttachment(walletId, utxo.Key.Hash, Attachment.PayjoinExposed(invoice?.Id));
             }
-            await _walletRepository.AddWalletTransactionAttachment(walletId, details.PayjoinInformation.CoinjoinTransactionHash, Attachment.Payjoin());
-
-            if (invoice is null)
-                await _broadcaster.Schedule(DateTimeOffset.UtcNow + OriginalBroadcastDelay, ctx.OriginalTransaction, network,
-                    details.PayjoinInformation.CoinjoinTransactionHash, details.PayjoinInformation.ContributedOutPoints);
+            await _walletRepository.AddWalletTransactionAttachment(walletId, payjoinHash, Attachment.Payjoin());
 
             ctx.Success();
             // BTCPay Server support PSBT set as hex

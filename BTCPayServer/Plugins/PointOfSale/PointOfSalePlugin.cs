@@ -96,14 +96,14 @@ namespace BTCPayServer.Plugins.PointOfSale
                 .GroupBy(entity => entity.ItemCode)
                 .Select(entities =>
                 {
-                    var total = entities.Sum(entity => entity.FiatPrice);
+                    var total = entities.Sum(entity => entity.FiatPrice * entity.Count);
                     var itemCode = entities.Key;
                     var item = items.FirstOrDefault(p => p.Id == itemCode);
                     return new AppItemStats
                     {
                         ItemCode = itemCode,
                         Title = item?.Title ?? itemCode,
-                        SalesCount = entities.Count(),
+                        SalesCount = entities.Sum(entity => entity.Count),
                         Total = total,
                         TotalFormatted = _displayFormatter.Currency(total, settings.Currency)
                     };

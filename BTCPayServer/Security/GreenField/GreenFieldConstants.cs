@@ -7,6 +7,7 @@ namespace BTCPayServer.Security.Greenfield
 
         public static class ClaimTypes
         {
+            public const string APIKeyId = "APIKey.Id";
             public const string Permission = "APIKey.Permission";
         }
     }

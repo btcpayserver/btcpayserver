@@ -57,6 +57,7 @@ namespace BTCPayServer.Security.Greenfield
                 return Fail($"ApiKey authentication failed: {loggingContext.Failures[0].Text.Value}");
 
             var claims = new List<Claim> { new (identityOptions.CurrentValue.ClaimsIdentity.UserIdClaimType, key.UserId) };
+            claims.Add(new Claim(GreenfieldConstants.ClaimTypes.APIKeyId, key.Id));
             claims.AddRange((await userManager.GetRolesAsync(key.User)).Select(s => new Claim(identityOptions.CurrentValue.ClaimsIdentity.RoleClaimType, s)));
             claims.AddRange(Permission.ToPermissions(key.GetBlob()?.Permissions ?? Array.Empty<string>()).Select(permission =>
                 new Claim(GreenfieldConstants.ClaimTypes.Permission, permission.ToString())));

@@ -108,7 +108,7 @@ namespace BTCPayServer.Services.Apps
                 {
                     Date = entities.Key,
                     Label = entities.Key.ToString("MMM dd", CultureInfo.InvariantCulture),
-                    SalesCount = entities.Count()
+                    SalesCount = entities.Sum(entity => entity.Count)
                 }).ToList();
 
             // fill up the gaps
@@ -144,6 +144,7 @@ namespace BTCPayServer.Services.Apps
         {
             public string ItemCode { get; set; } = string.Empty;
             public decimal FiatPrice { get; set; }
+            public int Count { get; set; } = 1;
             public DateTime Date { get; set; }
         }
 
@@ -162,18 +163,16 @@ namespace BTCPayServer.Services.Apps
                     foreach (var lineItem in data!.Cart)
                     {
                         var item = items.FirstOrDefault(p => p.Id == lineItem.Id);
-                        if (item == null)
+                        if (item == null || lineItem.Count <= 0)
                             continue;
 
-                        for (var i = 0; i < lineItem.Count; i++)
+                        res.Add(new InvoiceStatsItem
                         {
-                            res.Add(new InvoiceStatsItem
-                            {
-                                ItemCode = item.Id,
-                                FiatPrice = lineItem.Price,
-                                Date = date
-                            });
-                        }
+                            ItemCode = item.Id,
+                            FiatPrice = lineItem.Price,
+                            Count = lineItem.Count,
+                            Date = date
+                        });
                     }
                 }
                 if (hasAmounts)

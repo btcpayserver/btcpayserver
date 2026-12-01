@@ -49,6 +49,12 @@ namespace BTCPayServer.Controllers.Greenfield
             request ??= new CreateApiKeyRequest();
             request.Permissions ??= System.Array.Empty<Permission>();
 
+            if (request.Permissions.Length > 100)
+            {
+                request.AddModelError(r => r.Permissions, "At most 100 permissions are allowed.", this);
+                return this.CreateValidationError(ModelState);
+            }
+
             var grantedPermissions = Permission.ToPermissions(User.Claims
                 .Where(c => c.Type == GreenfieldConstants.ClaimTypes.Permission)
                 .Select(c => c.Value)

@@ -156,7 +156,7 @@ public static partial class ApplicationDbContextExtensions
 
     public static async Task<PortalSessionData?> GetActiveById(this DbSet<PortalSessionData> sessions, string sessionId)
     {
-        var s = await sessions.IncludeAll()
+        var s = await sessions.IncludeAll().AsSplitQuery()
             .Where(s => s.Id == sessionId && DateTimeOffset.UtcNow < s.Expiration).FirstOrDefaultAsync();
         if (s is null)
             return null;
@@ -166,7 +166,7 @@ public static partial class ApplicationDbContextExtensions
 
     public static async Task<PortalSessionData?> GetById(this DbSet<PortalSessionData> sessions, string sessionId)
     {
-        var s = await sessions.IncludeAll()
+        var s = await sessions.IncludeAll().AsSplitQuery()
             .Where(s => s.Id == sessionId).FirstOrDefaultAsync();
         if (s is null)
             return null;

@@ -75,9 +75,9 @@ public class BuiltInPermissionHandler(
 
         if (success is true)
         {
-            if (permContext.HttpContext.GetAPIKey(out var apiKey))
+            if (authContext.User.FindFirst(GreenfieldConstants.ClaimTypes.APIKeyId) is { Value: var apiKeyId })
             {
-                _ = apiKeyRepository.RecordPermissionUsage(new APIKeyRepository.Selector.ByApiKey(apiKey), permContext.Permission);
+                _ = apiKeyRepository.RecordPermissionUsage(new APIKeyRepository.Selector.ById(apiKeyId), permContext.Permission);
             }
             authContext.Succeed(permContext.Requirement);
             if (permissionedStore is not null)

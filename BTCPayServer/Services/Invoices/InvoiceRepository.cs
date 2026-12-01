@@ -442,10 +442,11 @@ retry:
 
         public static void AddToTextSearch(ApplicationDbContext context, InvoiceData invoice, params string[] terms)
         {
-            var filteredTerms = terms.Where(t => !string.IsNullOrWhiteSpace(t)
-                && (invoice.InvoiceSearchData == null || invoice.InvoiceSearchData.All(data => data.Value != t)))
-                .Distinct()
-                .Select(s => new InvoiceSearchData() { InvoiceDataId = invoice.Id, Value = s.Truncate(512) });
+            var existingTerms = invoice.InvoiceSearchData?.Select(data => data.Value).ToHashSet() ?? new HashSet<string>();
+            var filteredTerms = terms.Where(t => !string.IsNullOrWhiteSpace(t))
+                .Select(t => t.Truncate(512))
+                .Where(existingTerms.Add)
+                .Select(s => new InvoiceSearchData() { InvoiceDataId = invoice.Id, Value = s });
             context.AddRange(filteredTerms);
         }
 

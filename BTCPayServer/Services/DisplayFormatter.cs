@@ -33,8 +33,10 @@ public class DisplayFormatter
     /// <returns>Formatted amount and currency string</returns>
     public string Currency(decimal value, string currency, CurrencyFormat format = CurrencyFormat.Code, int? divisibility = null)
     {
-        var provider = _currencyNameTable.GetNumberFormatInfo(currency, true);
         var currencyData = _currencyNameTable.GetCurrencyData(currency, true);
+        if (currency.Length > CurrencyNameTable.MaxCurrencyCodeLength)
+            currency = currencyData.Code;
+        var provider = _currencyNameTable.GetNumberFormatInfo(currency, true);
         var div = divisibility is int d ? d :  currencyData.Divisibility;
         value = value.RoundToSignificant(ref div);
         if (divisibility != provider.CurrencyDecimalDigits)

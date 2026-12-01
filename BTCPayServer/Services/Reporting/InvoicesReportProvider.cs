@@ -17,6 +17,7 @@ namespace BTCPayServer.Services.Reporting;
 public class InvoicesReportProvider : ReportProvider
 {
     public const int MaxMetadataFields = 500; // Every row is padded to the column count, so unbounded keys make the report quadratic
+    public const int MaxMetadataFieldNameLength = 256;
 
     public DisplayFormatter DisplayFormatter { get; }
 
@@ -37,7 +38,7 @@ public class InvoicesReportProvider : ReportProvider
         public void TryAdd(string fieldName, object? value, string? columnType = null)
         {
             var type = columnType ?? GetColumnType(value);
-            if (type is null || _baseFields.Contains(fieldName))
+            if (type is null || fieldName.Length > MaxMetadataFieldNameLength || _baseFields.Contains(fieldName))
                 return;
             if (!_dict.TryGetValue(fieldName, out var field))
             {
@@ -283,6 +284,9 @@ public class InvoicesReportProvider : ReportProvider
                 if (context.Path is ["posData", "cart", { } itemId2, ..])
                 {
                     if (fieldName is "id" or "image" or "title" or "inventory")
+                        break;
+                    // Check before concatenating: the item id would otherwise be copied for every property.
+                    if ((long)itemId2.Length + 1 + fieldName.Length > MaxMetadataFieldNameLength)
                         break;
                     try
                     {

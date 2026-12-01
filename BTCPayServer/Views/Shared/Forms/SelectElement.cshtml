@@ -1,9 +1,8 @@
 @using BTCPayServer.Forms
-@using Newtonsoft.Json.Linq
 @model BTCPayServer.Abstractions.Form.Field
 
 @{
-    var selectField = (SelectField) (Model is not SelectField ? JObject.FromObject(Model).ToObject<SelectField>() : Model);
+    var selectField = SelectField.FromField(Model);
     selectField.Options ??= new List<SelectListItem>();
     selectField.Options.ForEach(item => { item.Selected = item.Value == Model.Value; });
 

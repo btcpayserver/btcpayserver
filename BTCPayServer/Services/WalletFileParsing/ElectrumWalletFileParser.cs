@@ -3,7 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using NBitcoin;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 namespace BTCPayServer.Services.WalletFileParsing;
 public class ElectrumWalletFileParser : IWalletFileParser
 {
@@ -19,6 +18,7 @@ public class ElectrumWalletFileParser : IWalletFileParser
             public string? ColdCardFirmwareVersion { get; set; }
             public string? CoboVaultFirmwareVersion { get; set; }
         }
+        [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
         public KeyStoreFormat? keystore { get; set; }
     }
     public bool TryParse(BTCPayNetwork network, string data, [MaybeNullWhen(false)] out DerivationSchemeSettings derivationSchemeSettings)
@@ -60,8 +60,7 @@ public class ElectrumWalletFileParser : IWalletFileParser
         // We can't call JsonConvert.DeserializeObject directly
         // because some export of Electrum file can have more than one
         // JSON object separated by commas in the file
-        JsonTextReader reader = new JsonTextReader(new StringReader(data));
-        var o = JObject.ReadFrom(reader);
-        return JsonConvert.DeserializeObject<T>(o.ToString());
+        using JsonTextReader reader = new JsonTextReader(new StringReader(data));
+        return JsonSerializer.CreateDefault().Deserialize<T>(reader);
     }
 }

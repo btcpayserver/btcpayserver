@@ -4,6 +4,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Net.Mail;
 using BTCPayServer.Data;
+using BTCPayServer.Plugins.Emails.HostedServices;
 using Newtonsoft.Json.Linq;
 
 namespace BTCPayServer.Plugins.Emails.Views;
@@ -66,12 +67,16 @@ public class StoreEmailRuleViewModel
         // We can't just split input by comma, because display names of people can contain commas.
         // "John, Jr. Smith" <jon@example.com>,{User.Email},"Nicolas D." <nico@example.com>
         values ??= "";
+        if (values.Length > StoreEmailRuleProcessorSender.MaxRecipientsLength)
+            throw new FormatException("Email recipients are too long.");
 
         // We replace the placeholders with dummy email addresses
         var template = new TextTemplate(values);
-        var dummy = $"{Random.Shared.Next()}@example.com";
+        var dummy = $"{Random.Shared.Next():D10}@example.com";
         template.NotFoundReplacement = o => $"\"{o}\" <{dummy}>";
         values = template.Render(new JObject());
+        if (values.Length > StoreEmailRuleProcessorSender.MaxRecipientsLength)
+            throw new FormatException("Email recipients are too long.");
         if (string.IsNullOrWhiteSpace(values))
             return Array.Empty<string>();
         // We use MailAddressCollection to parse the addresses
@@ -83,6 +88,9 @@ public class StoreEmailRuleViewModel
             MailboxAddressValidator.Parse(mail.ToString());
         }
         // We replace the dummies with the former placeholders
-        return mailCollection.Select(a => a.Address == dummy ? $"{{{a.DisplayName}}}" : a.ToString()).ToArray();
+        var recipients = mailCollection.Select(a => a.Address == dummy ? $"{{{a.DisplayName}}}" : a.ToString()).ToArray();
+        if (recipients.Sum(r => (long)r.Length) + Math.Max(0, recipients.Length - 1) > StoreEmailRuleProcessorSender.MaxRecipientsLength)
+            throw new FormatException("Email recipients are too long.");
+        return recipients;
     }
 }

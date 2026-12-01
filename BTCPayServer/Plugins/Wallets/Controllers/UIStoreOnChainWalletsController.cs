@@ -121,7 +121,7 @@ public class UIStoreOnChainWalletsController(
     [HttpPost("{storeId}/onchain/{cryptoCode}/import/{method:regex(^(hardware|file|xpub|scan|seed)$)}")]
     [Authorize(Policy = Policies.CanModifyStoreSettings, AuthenticationSchemes = AuthenticationSchemes.Cookie)]
     public async Task<IActionResult> UpdateWallet(
-        WalletSetupViewModel vm,
+        [FromForm] WalletSetupViewModel vm,
         [FromRoute] string storeId = null,
         [FromRoute] string cryptoCode = null)
     {

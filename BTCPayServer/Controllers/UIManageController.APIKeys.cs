@@ -405,6 +405,10 @@ namespace BTCPayServer.Controllers
                 .Where(permission => _permissionService.IsValidPolicy(permission.Policy))
                 .GroupBy(permission => permission.Policy);
 
+            var commandParts = vm.Command?.Split(':', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+            var command = commandParts.Length > 1 ? commandParts[1] : null;
+            var isPerformingAnAction = command == "change-store-mode" || command == "add-store";
+
             for (var index = vm.PermissionValues.Count - 1; index >= 0; index--)
             {
                 var permissionValue = vm.PermissionValues[index];
@@ -418,10 +422,6 @@ namespace BTCPayServer.Controllers
                 }
                 if (wanted?.Any() ?? false)
                 {
-                    var commandParts = vm.Command?.Split(':', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
-                    var command = commandParts.Length > 1 ? commandParts[1] : null;
-                    var isPerformingAnAction = command == "change-store-mode" || command == "add-store";
-
                     // Don't want to accidentally change mode for the user if they are explicitly performing some action
                     if (isPerformingAnAction)
                     {

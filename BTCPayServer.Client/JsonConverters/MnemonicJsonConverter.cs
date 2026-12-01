@@ -12,6 +12,8 @@ namespace BTCPayServer.Client.JsonConverters
         {
             return reader.TokenType switch
             {
+                JsonToken.String when ((string)reader.Value).Length > 1024 =>
+                    throw new JsonObjectException(reader.Path, "Mnemonic must not exceed 1024 characters"),
                 JsonToken.String => new Mnemonic((string)reader.Value),
                 JsonToken.Null => null,
                 _ => throw new JsonObjectException(reader.Path, "Mnemonic must be a json string")

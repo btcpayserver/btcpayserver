@@ -21,6 +21,7 @@ namespace BTCPayServer
     [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie, Policy = Policies.CanViewProfile)]
     public class UILNURLAuthController : Controller
     {
+        private const int MaxNameLength = 100;
         private readonly LnurlAuthService _lnurlAuthService;
         private readonly LinkGenerator _linkGenerator;
         private readonly SignInManager<ApplicationUser> _signInManager;
@@ -62,6 +63,9 @@ namespace BTCPayServer
         [HttpGet("register")]
         public async Task<IActionResult> Create(string name)
         {
+            if (name?.Length > MaxNameLength)
+                return BadRequest($"Name must not exceed {MaxNameLength} characters.");
+
             var userId = User.GetId();
             var options = await _lnurlAuthService.RequestCreation(userId);
             if (options is null)
@@ -104,6 +108,13 @@ namespace BTCPayServer
         [AllowAnonymous]
         public async Task<IActionResult> CreateResponse(string userId, string sig, string key, string name)
         {
+            if (name?.Length > MaxNameLength)
+                return BadRequest(new LNUrlStatusResponse
+                {
+                    Reason = $"Name must not exceed {MaxNameLength} characters.",
+                    Status = "ERROR"
+                });
+
             if (await _lnurlAuthService.CompleteCreation(name, userId,
                 ECDSASignature.FromDER(Encoders.Hex.DecodeData(sig)), new PubKey(key)))
             {

@@ -189,7 +189,12 @@ namespace BTCPayServer.Controllers.Greenfield
                 request.AddModelError(invoiceRequest => invoiceRequest.Checkout.RedirectURL,
                     "The redirect URL must be an absolute HTTP or HTTPS URL.", this);
             }
-            if (request.Checkout.PaymentMethods?.Any() is true)
+            if (request.Checkout.PaymentMethods?.Length > 100)
+            {
+                request.AddModelError(invoiceRequest => invoiceRequest.Checkout.PaymentMethods,
+                    "At most 100 payment methods are allowed.", this);
+            }
+            else if (request.Checkout.PaymentMethods?.Any() is true)
             {
                 for (int i = 0; i < request.Checkout.PaymentMethods.Length; i++)
                 {

@@ -248,6 +248,12 @@ namespace BTCPayServer.Controllers.Greenfield
         [Authorize(Policy = Policies.CanModifyStoreSettings, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         public async Task<IActionResult> GetAppSales(string appId, [FromQuery] int numberOfDays = 7)
         {
+            if (numberOfDays is < 1 or > 366)
+            {
+                ModelState.AddModelError(nameof(numberOfDays), "Number of days must be between 1 and 366.");
+                return this.CreateValidationError(ModelState);
+            }
+
             var app = await _appService.GetApp(appId, null, includeArchived: true);
             if (app == null) return AppNotFound();
 

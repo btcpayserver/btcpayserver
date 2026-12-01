@@ -326,6 +326,11 @@ namespace BTCPayServer.Controllers.Greenfield
                 return BadRequest();
             }
 
+            if (request.AdditionalTrackedRates?.Count > 100)
+                request.AddModelError(r => r.AdditionalTrackedRates, "At most 100 tracked currencies are allowed.", this);
+            else if (request.AdditionalTrackedRates?.Any(rate => rate?.Length > 16) is true)
+                request.AddModelError(r => r.AdditionalTrackedRates, "Currency codes must not exceed 16 characters.", this);
+
             if (!string.IsNullOrEmpty(request.DefaultPaymentMethod) &&
                 !PaymentMethodId.TryParse(request.DefaultPaymentMethod, out _))
             {

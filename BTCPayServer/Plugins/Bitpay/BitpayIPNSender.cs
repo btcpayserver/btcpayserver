@@ -193,7 +193,7 @@ namespace BTCPayServer.Plugins.Bitpay
         readonly Encoding UTF8 = new UTF8Encoding(false);
         private async Task<HttpResponseMessage> SendNotification(InvoicePaymentNotificationEventWrapper notification, CancellationToken cancellationToken)
         {
-            var request = new HttpRequestMessage();
+            using var request = new HttpRequestMessage();
             request.Method = HttpMethod.Post;
 
             var notificationString = NBitcoin.JsonConverters.Serializer.ToString(notification);
@@ -214,7 +214,7 @@ namespace BTCPayServer.Plugins.Bitpay
             request.Content = new StringContent(notificationString, UTF8, "application/json");
             using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(TimeSpan.FromMinutes(1.0));
-            var response = await _Client.SendAsync(request, cts.Token);
+            var response = await _Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
             return response;
         }
 

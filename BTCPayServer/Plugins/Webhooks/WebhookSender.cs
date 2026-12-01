@@ -167,7 +167,7 @@ public class WebhookSender(
         deliveryBlob.Request = bytes;
         try
         {
-            using var response = await httpClient.SendAsync(request, cancellationToken);
+            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 deliveryBlob.Status = WebhookDeliveryStatus.HttpError;

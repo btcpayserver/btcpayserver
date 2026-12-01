@@ -160,12 +160,12 @@ public class UISubscriberPortalController(
 
     private string AddInvoiceLink(string desc)
     {
-        var match = _invoiceIdRegex.Match(desc);
-        if (!match.Success)
-            return desc;
-        var invoiceId = match.Groups[1].Value;
-        var link = LinkGenerator.ReceiptLink(invoiceId, Request.GetRequestBaseUrl());
-        return _invoiceIdRegex.Replace(desc, $"(Inv: <a href=\"{link}\">$1</a>)");
+        return _invoiceIdRegex.Replace(desc, match =>
+        {
+            var invoiceId = match.Groups[1].Value;
+            var link = LinkGenerator.ReceiptLink(invoiceId, Request.GetRequestBaseUrl());
+            return $"(Inv: <a href=\"{HtmlEncoder.Default.Encode(link)}\">{invoiceId}</a>)";
+        });
     }
 
     [HttpPost]

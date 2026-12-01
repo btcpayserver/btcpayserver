@@ -158,7 +158,8 @@ namespace BTCPayServer.Controllers
             if (model.Method == "Passkey" && model.PasskeyResponse is not null && GetAssertionOptions("PASSKEY") is {} assertionOptions)
             {
                  var passKeyResult = await fido2Service.CompleteLogin(null, model.PasskeyResponse, assertionOptions, true);
-                if (passKeyResult is Fido2Service.LoginResult.Success { User: { } u })
+                if (passKeyResult is Fido2Service.LoginResult.Success { UserId: { } passkeyUserId } &&
+                    await userManager.FindByIdAsync(passkeyUserId) is { } u)
                 {
                     user = u;
                     ModelState.Remove(nameof(model.Email));

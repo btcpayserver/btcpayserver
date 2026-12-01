@@ -9,7 +9,6 @@ using BTCPayServer.Data;
 using BTCPayServer.Events;
 using BTCPayServer.HostedServices;
 using BTCPayServer.Logging;
-using BTCPayServer.Payments.PayJoin;
 using BTCPayServer.Services.Invoices;
 using BTCPayServer.Services.Wallets;
 using Microsoft.Extensions.Caching.Memory;
@@ -29,7 +28,6 @@ namespace BTCPayServer.Payments.Bitcoin
     public class NBXplorerListener : IHostedService, IDisposable
     {
         readonly EventAggregator _Aggregator;
-        private readonly UTXOLocker _utxoLocker;
         readonly ExplorerClientProvider _ExplorerClients;
         private readonly PaymentService _paymentService;
         private readonly PaymentMethodHandlerDictionary _handlers;
@@ -42,7 +40,6 @@ namespace BTCPayServer.Payments.Bitcoin
                                 BTCPayWalletProvider wallets,
                                 InvoiceRepository invoiceRepository,
                                 EventAggregator aggregator,
-                                UTXOLocker payjoinRepository,
                                 PaymentService paymentService,
                                 PaymentMethodHandlerDictionary handlers,
                                 Logs logs)
@@ -53,7 +50,6 @@ namespace BTCPayServer.Payments.Bitcoin
             _InvoiceRepository = invoiceRepository;
             _ExplorerClients = explorerClients;
             _Aggregator = aggregator;
-            _utxoLocker = payjoinRepository;
             _paymentService = paymentService;
             _handlers = handlers;
         }
@@ -187,7 +183,7 @@ namespace BTCPayServer.Payments.Bitcoin
                                                 .GetPayments(false).Any(c => c.Id == paymentData.Id && c.PaymentMethodId == pmi);
                                             if (!alreadyExist)
                                             {
-                                                var payment = await _paymentService.AddPayment(paymentData, [output.outPoint.Hash.ToString()]);
+                                                var payment = await AddPayment(invoice, paymentData, output.outPoint);
                                                 if (payment != null)
                                                     await ReceivedPayment(wallet, invoice, payment,
                                                         evt.DerivationStrategy);
@@ -253,10 +249,7 @@ namespace BTCPayServer.Payments.Bitcoin
             var transactions = await wallet.GetTransactions(invoice.GetPayments(false)
                     .Where(p => p.PaymentMethodId == pmi)
                     .Select(p => handler.ParsePaymentDetails(p.Details).Outpoint.Hash)
-                    .ToArray(), true);
-            bool? originalPJBroadcasted = null;
-            bool? originalPJBroadcastable = null;
-            PayjoinInformation payjoinInformation = null;
+                    .ToArray());
             var paymentEntitiesByPrevOut = new Dictionary<OutPoint, PaymentEntity>();
             foreach (var payment in invoice.GetPayments(false).Where(p => p.PaymentMethodId == pmi))
             {
@@ -264,9 +257,8 @@ namespace BTCPayServer.Payments.Bitcoin
                 if (!transactions.TryGetValue(paymentData.Outpoint.Hash, out TransactionResult tx))
                     continue;
 
-                bool accounted = true;
-
-                if (tx.Confirmations == 0 || tx.Confirmations == -1)
+                bool accounted = tx.Confirmations >= 0;
+                if (tx.Confirmations == 0)
                 {
                     // Let's check if it was orphaned by broadcasting it again
                     var explorerClient = _ExplorerClients.GetExplorerClient(wallet.Network);
@@ -275,7 +267,7 @@ namespace BTCPayServer.Payments.Bitcoin
                         var key = (wallet.Network.CryptoCode, tx.TransactionHash, tx.Confirmations);
                         if (!_broadcastResults.TryGetValue(key, out BroadcastResult result))
                         {
-                            result = await explorerClient.BroadcastAsync(tx.Transaction, testMempoolAccept: tx.Confirmations == -1, _Cts.Token);
+                            result = await explorerClient.BroadcastAsync(tx.Transaction, _Cts.Token);
                             _broadcastResults.Set(key, result, new MemoryCacheEntryOptions
                             {
                                 AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(1),
@@ -290,17 +282,11 @@ namespace BTCPayServer.Payments.Bitcoin
                                     result.RPCCode == RPCErrorCode.RPC_TRANSACTION_ERROR ||
                                     // Happen if RBF is on and fee insufficient
                                     result.RPCCode == RPCErrorCode.RPC_TRANSACTION_REJECTED);
-                        if (!accounted && payment.Accounted && tx.Confirmations != -1)
+                        if (!accounted && payment.Accounted)
                         {
                             var logs = new InvoiceLogs();
                             logs.Write($"The transaction {tx.TransactionHash} has been replaced.", InvoiceEventData.EventSeverity.Warning);
                             await _InvoiceRepository.AddInvoiceLogs(invoice.Id, logs);
-                        }
-                        if (paymentData.PayjoinInformation is PayjoinInformation pj)
-                        {
-                            payjoinInformation = pj;
-                            originalPJBroadcasted = accounted && tx.Confirmations >= 0;
-                            originalPJBroadcastable = accounted;
                         }
                     }
                     // RPC might be unavailable, we can't check double spend so let's assume there is none
@@ -331,16 +317,6 @@ namespace BTCPayServer.Payments.Bitcoin
                         if (paymentEntitiesByPrevOut.TryGetValue(prevout, out var replaced) && !replaced.Accounted)
                         {
                             payment.PaymentMethodFee = replaced.PaymentMethodFee;
-                            var replacedPaymentData = handler.ParsePaymentDetails(replaced.Details);
-                            if (replacedPaymentData.PayjoinInformation is PayjoinInformation pj &&
-                                pj.CoinjoinTransactionHash == tx.TransactionHash &&
-                                replacedPaymentData.Outpoint.N == paymentData.Outpoint.N)
-                            {
-                                // This payment is a coinjoin, so the value of
-                                // the payment output is different from the real value of the payment
-                                payment.Value = pj.CoinjoinValue.ToDecimal(MoneyUnit.BTC);
-                                payment.SetDetails(handler, paymentData);
-                            }
                             updated = true;
                         }
                     }
@@ -359,17 +335,6 @@ namespace BTCPayServer.Payments.Bitcoin
 
                 if (updated)
                     updatedPaymentEntities.Add(payment);
-            }
-
-            // If the origin tx of a payjoin has been broadcasted, then we know we can
-            // reuse our outpoint for another PJ
-            if (originalPJBroadcasted is true ||
-                // If the original tx is not broadcastable anymore, we can just unlock the utxos
-                // If the PJ succeeded those outpoints won't be selected anymore.
-                // If the PJ didn't, then those endpoints are reusable.
-                originalPJBroadcastable is false)
-            {
-                await _utxoLocker.TryUnlock(payjoinInformation.ContributedOutPoints);
             }
 
             await _paymentService.UpdatePayments(updatedPaymentEntities);
@@ -433,7 +398,7 @@ namespace BTCPayServer.Payments.Bitcoin
                         AssetId = coin.Value.GetAssetId(network)
                     });
 
-                    var payment = await _paymentService.AddPayment(paymentData, [coin.OutPoint.Hash.ToString()]).ConfigureAwait(false);
+                    var payment = await AddPayment(invoice, paymentData, coin.OutPoint);
                     alreadyAccounted.Add(coin.OutPoint);
                     if (payment != null)
                     {
@@ -445,6 +410,15 @@ namespace BTCPayServer.Payments.Bitcoin
                 }
             }
             return totalPayment;
+        }
+
+        private Task<PaymentEntity> AddPayment(InvoiceEntity invoice, Data.PaymentData paymentData, OutPoint outpoint)
+        {
+            // Resolve the customer's contribution before persisting or publishing the payment.
+            if (invoice.PayjoinProposals?.TryGetValue(paymentData.PaymentMethodId, out var proposal) is true &&
+                proposal.Outpoint == outpoint)
+                paymentData.Amount = proposal.Amount;
+            return _paymentService.AddPayment(paymentData, [outpoint.Hash.ToString()]);
         }
 
         private async Task<InvoiceEntity> ReceivedPayment(BTCPayWallet wallet, InvoiceEntity invoice, PaymentEntity payment, DerivationStrategyBase strategy)

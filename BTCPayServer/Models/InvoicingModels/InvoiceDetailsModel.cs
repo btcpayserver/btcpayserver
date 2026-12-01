@@ -24,7 +24,6 @@ namespace BTCPayServer.Models.InvoicingModels
         public bool Replaced { get; set; }
         public BitcoinLikePaymentData CryptoPaymentData { get; set; }
         public decimal Value { get; set; }
-        public string AdditionalInformation { get; set; }
         public decimal NetworkFee { get; set; }
         public string PaymentProof { get; set; }
         public string Currency { get; set; }

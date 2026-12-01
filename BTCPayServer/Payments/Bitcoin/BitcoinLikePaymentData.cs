@@ -38,16 +38,5 @@ namespace BTCPayServer.Payments.Bitcoin
         [JsonConverter(typeof(NBitcoin.JsonConverters.UInt256JsonConverter))]
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
         public uint256 AssetId { get; set; }
-
-        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
-        public PayjoinInformation PayjoinInformation { get; set; }
-    }
-
-
-    public class PayjoinInformation
-    {
-        public uint256 CoinjoinTransactionHash { get; set; }
-        public Money CoinjoinValue { get; set; }
-        public OutPoint[] ContributedOutPoints { get; set; }
     }
 }

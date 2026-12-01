@@ -27,7 +27,7 @@ public class HtmlSelectFormProvider : FormComponentProviderBase
             return;
 
         var value = field.Value ?? string.Empty;
-        var selectField = field as SelectField ?? JObject.FromObject(field).ToObject<SelectField>();
+        var selectField = SelectField.FromField(field);
         if (selectField?.Options != null &&
             (selectField.Options.Count != 0 || value.Length != 0) &&
             !selectField.Options.Any(o => !o.Disabled && string.Equals(o.Value, value, System.StringComparison.Ordinal)))
@@ -40,4 +40,18 @@ public class HtmlSelectFormProvider : FormComponentProviderBase
 public class SelectField : Field
 {
     public List<SelectListItem> Options { get; set; }
+
+    public static SelectField FromField(Field field)
+    {
+        if (field is SelectField selectField)
+            return selectField;
+        selectField = JObject.FromObject(field).ToObject<SelectField>();
+        // asp-items rescans the options for each group reference. Deserialized groups never share a reference.
+        selectField?.Options?.ForEach(item =>
+        {
+            item.Disabled |= item.Group?.Disabled is true;
+            item.Group = null;
+        });
+        return selectField;
+    }
 }

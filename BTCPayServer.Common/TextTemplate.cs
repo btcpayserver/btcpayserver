@@ -35,32 +35,40 @@ public class TextTemplate(string template)
 
     public string Render(JObject model)
     {
+        TryRender(model, out var result);
+        return result;
+    }
+
+    public bool TryRender(JObject model, out string result)
+    {
+        result = string.Empty;
         if (template.Length > MaxTemplateLength)
-            return string.Empty;
+            return false;
         model = (JObject)ToLowerCase(model);
-        var result = new StringBuilder(MaxOutputLength is int maxLength
+        var builder = new StringBuilder(MaxOutputLength is int maxLength
             ? Math.Min(template.Length, maxLength)
             : template.Length);
         var offset = 0;
         foreach (Match match in _interpolationRegex.Matches(template))
         {
             var literalLength = match.Index - offset;
-            if (ExceedsMaxOutputLength(result.Length, literalLength))
-                return string.Empty;
-            result.Append(template, offset, literalLength);
+            if (ExceedsMaxOutputLength(builder.Length, literalLength))
+                return false;
+            builder.Append(template, offset, literalLength);
 
             var replacement = RenderMatch(model, match);
-            if (ExceedsMaxOutputLength(result.Length, replacement.Length))
-                return string.Empty;
-            result.Append(replacement);
+            if (ExceedsMaxOutputLength(builder.Length, replacement.Length))
+                return false;
+            builder.Append(replacement);
             offset = match.Index + match.Length;
         }
 
         var remainingLength = template.Length - offset;
-        if (ExceedsMaxOutputLength(result.Length, remainingLength))
-            return string.Empty;
-        result.Append(template, offset, remainingLength);
-        return result.ToString();
+        if (ExceedsMaxOutputLength(builder.Length, remainingLength))
+            return false;
+        builder.Append(template, offset, remainingLength);
+        result = builder.ToString();
+        return true;
     }
 
     private string RenderMatch(JObject model, Match match)

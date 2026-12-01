@@ -52,6 +52,7 @@ public class StoreEmailRuleProcessorSender(
     : EventHostedServiceBase(eventAggregator, logger)
 {
     internal const int MaxRecipients = 100;
+    internal const int MaxRecipientsLength = MaxRecipients * 160;
 
     protected override void SubscribeToEvents()
     {
@@ -110,24 +111,49 @@ public class StoreEmailRuleProcessorSender(
 
     private void AddToMatchedContext(JObject model, List<MailboxAddress> mailboxAddresses, string[] rulesAddresses)
     {
-        mailboxAddresses.AddRange(
-            rulesAddresses.SelectMany(o => ParseEmailAddresses(model, o)));
+        mailboxAddresses.AddRange(ParseEmailAddresses(model, rulesAddresses));
     }
 
     internal static MailboxAddress[] ParseEmailAddresses(JObject model, string recipient)
+        => ParseEmailAddresses(model, [recipient]);
+
+    internal static MailboxAddress[] ParseEmailAddresses(JObject model, string[] recipients)
     {
-        var expectsSingleRecipient = false;
-        var template = new TextTemplate(recipient)
-        {
-            Encode = value =>
-            {
-                expectsSingleRecipient |= !IsPluralPlaceholder(value.Path);
-                return value.Value;
-            }
-        };
-        var emails = template.Render(model);
-        if (string.IsNullOrWhiteSpace(emails))
+        // Apply the same total-field limit as the editor, before parsing any addresses.
+        if (recipients.Sum(r => (long)r.Length) + Math.Max(0, recipients.Length - 1) > MaxRecipientsLength)
             return Array.Empty<MailboxAddress>();
+
+        var rendered = new List<(string Emails, bool ExpectsSingleRecipient)>();
+        var renderedLength = 0;
+        foreach (var recipient in recipients)
+        {
+            var expectsSingleRecipient = false;
+            var template = new TextTemplate(recipient)
+            {
+                // Bound Unicode normalization work in MailAddressCollection before parsing.
+                MaxTemplateLength = MaxRecipientsLength,
+                MaxOutputLength = MaxRecipientsLength,
+                Encode = value =>
+                {
+                    expectsSingleRecipient |= !IsPluralPlaceholder(value.Path);
+                    return value.Value;
+                }
+            };
+            if (!template.TryRender(model, out var emails))
+                return Array.Empty<MailboxAddress>();
+            if (string.IsNullOrWhiteSpace(emails))
+                continue;
+            renderedLength += emails.Length + (rendered.Count == 0 ? 0 : 1);
+            if (renderedLength > MaxRecipientsLength)
+                return Array.Empty<MailboxAddress>();
+            rendered.Add((emails, expectsSingleRecipient));
+        }
+
+        return rendered.SelectMany(r => ParseEmailAddresses(r.Emails, r.ExpectsSingleRecipient)).ToArray();
+    }
+
+    private static MailboxAddress[] ParseEmailAddresses(string emails, bool expectsSingleRecipient)
+    {
         MailAddressCollection mailCollection = new();
         try
         {

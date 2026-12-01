@@ -73,7 +73,7 @@ namespace BTCPayServer.Services.Rates
 
         public async Task ReloadCurrencyData(CancellationToken cancellationToken)
         {
-            var currencies = new Dictionary<string, CurrencyData>(StringComparer.InvariantCultureIgnoreCase);
+            var currencies = new Dictionary<string, CurrencyData>(StringComparer.OrdinalIgnoreCase);
             var loadings = _currencyDataProviders.Select(c => (Task: c.LoadCurrencyData(cancellationToken), Prov: c)).ToList();
             foreach (var loading in loadings)
             {
@@ -109,7 +109,7 @@ namespace BTCPayServer.Services.Rates
         {
             var usd = GetNumberFormatInfo("USD", false);
             var currencyInfo = (NumberFormatInfo)usd.Clone();
-            currencyInfo.CurrencySymbol = currency;
+            currencyInfo.CurrencySymbol = currency.Length > MaxCurrencyCodeLength ? "?" : currency;
             return currencyInfo;
         }
 
@@ -128,6 +128,8 @@ namespace BTCPayServer.Services.Rates
 
         public IFormatProvider GetCurrencyProvider(string currency)
         {
+            if (currency.Length > MaxCurrencyCodeLength)
+                return null;
             lock (_CurrencyProviders)
             {
                 if (_CurrencyProviders.Count == 0)
@@ -200,8 +202,14 @@ namespace BTCPayServer.Services.Rates
         public CurrencyData GetCurrencyData(string currency, bool useFallback)
         {
             ArgumentNullException.ThrowIfNull(currency);
+            if (currency.Length > MaxCurrencyCodeLength)
+            {
+                if (!useFallback)
+                    return null;
+                currency = "?";
+            }
             CurrencyData result;
-            if (!_Currencies.TryGetValue(currency.ToUpperInvariant(), out result))
+            if (!_Currencies.TryGetValue(currency, out result))
             {
                 if (useFallback)
                 {

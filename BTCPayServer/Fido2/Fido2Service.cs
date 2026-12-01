@@ -163,7 +163,7 @@ namespace BTCPayServer.Fido2
         {
             public record Failed(string Reason) : LoginResult;
 
-            public record Success(ApplicationUser User) : LoginResult;
+            public record Success(string UserId) : LoginResult;
         }
 
         public async Task<LoginResult> CompleteLogin(string? userId, string responseJson, AssertionOptions options, bool passKey)
@@ -229,7 +229,7 @@ namespace BTCPayServer.Fido2
             }
 
             // 7. return OK to client
-            return new LoginResult.Success(user);
+            return new LoginResult.Success(user.Id);
         }
     }
 }

@@ -1,0 +1,27 @@
+@model BTCPayServer.Controllers.UIManageController.AddApiKeyViewModel
+
+<div class="form-group api-key-expiration">
+    <label asp-for="Expiration" class="form-label" text-translate="true">Expiration</label>
+    <select asp-for="Expiration" class="form-select api-key-expiration__preset">
+        <option value="none" text-translate="true">No expiration</option>
+        <option value="hour" text-translate="true">1 hour</option>
+        <option value="1" text-translate="true">1 day</option>
+        <option value="7" text-translate="true">7 days</option>
+        <option value="30" text-translate="true">30 days</option>
+        <option value="90" text-translate="true">90 days</option>
+        <option value="180" text-translate="true">180 days</option>
+        <option value="365" text-translate="true">1 year</option>
+        <option value="custom" text-translate="true">Custom date</option>
+    </select>
+    <span asp-validation-for="Expiration" class="text-danger"></span>
+    <div class="api-key-expiration__custom mt-2" hidden="@(Model.Expiration != "custom")">
+        <label asp-for="CustomExpirationDate" class="form-label" text-translate="true">Expiration date</label>
+        <input asp-for="CustomExpirationDate" type="date" class="form-control api-key-expiration__date"/>
+        <input asp-for="CustomExpiresAt" type="hidden" class="api-key-expiration__instant"/>
+        <span asp-validation-for="CustomExpiresAt" class="text-danger"></span>
+        <div class="form-text">
+            <span text-translate="true">Valid through the selected day in your local timezone.</span>
+            <span class="api-key-expiration__timezone"></span>
+        </div>
+    </div>
+</div>

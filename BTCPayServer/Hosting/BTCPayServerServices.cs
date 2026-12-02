@@ -432,6 +432,25 @@ namespace BTCPayServer.Hosting
                 )
                 SELECT COUNT(*) FROM cleaned_api_keys;
                 """);
+            services.AddScheduledDbScript("Expired API Key Cleanup",
+                """
+                WITH deleted_api_keys AS (
+                    DELETE FROM "ApiKeys"
+                    WHERE "Id" IN (
+                        SELECT "Id" FROM "ApiKeys"
+                        WHERE expires_at < @now - INTERVAL '7 days'
+                        ORDER BY expires_at
+                        LIMIT 1000
+                    )
+                    RETURNING "Id"
+                ),
+                deleted_permission_usages AS (
+                    DELETE FROM "ApiKeyPermissionUsages"
+                    WHERE "ApiKeyId" IN (SELECT "Id" FROM deleted_api_keys)
+                    RETURNING 1
+                )
+                SELECT COUNT(*) FROM deleted_api_keys;
+                """);
             services.AddScheduledDbScript("Invoice Cleanup",
                 """
                 WITH useless_invoices AS (

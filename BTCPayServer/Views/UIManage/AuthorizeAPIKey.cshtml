@@ -2,7 +2,7 @@
 @model BTCPayServer.Controllers.UIManageController.AuthorizeApiKeysViewModel
 
 @{
-    var displayName = Model.ApplicationName ?? Model.ApplicationIdentifier;
+    var displayName = Model.ApplicationName;
     var store = string.IsNullOrEmpty(Model.StoreId) ? null : Model.Stores.FirstOrDefault(s => s.Id == Model.StoreId);
     var permissions = Model.Permissions?.Split(';') ?? Array.Empty<string>();
     var groupedPermissions = Permission.ToPermissions(permissions).GroupBy(permission => permission.Policy);
@@ -10,16 +10,22 @@
     Layout = "_LayoutWizard";
 }
 
+@section PageFootContent {
+    <script src="~/js/api-key-expiration.js" asp-append-version="true"></script>
+}
+
 @section Navbar {
     @if (Model.NeedsStorePermission && store != null)
     {
-        <form method="post" asp-action="AuthorizeAPIKey" class="back">
+        <form method="post" asp-action="AuthorizeAPIKey" class="back api-key-authorization__back">
             <input type="hidden" asp-for="RedirectUrl" value="@Model.RedirectUrl"/>
             <input type="hidden" asp-for="Permissions" value="@Model.Permissions"/>
             <input type="hidden" asp-for="Strict" value="@Model.Strict"/>
             <input type="hidden" asp-for="ApplicationName" value="@Model.ApplicationName"/>
             <input type="hidden" asp-for="SelectiveStores" value="@Model.SelectiveStores"/>
-            <input type="hidden" asp-for="ApplicationIdentifier" value="@Model.ApplicationIdentifier"/>
+            <input type="hidden" asp-for="Expiration"/>
+            <input type="hidden" asp-for="CustomExpirationDate"/>
+            <input type="hidden" asp-for="CustomExpiresAt"/>
             <button name="command" type="submit" value="SelectStores" id="back">
                 <vc:icon symbol="back"/>
             </button>
@@ -38,7 +44,6 @@
     <input type="hidden" asp-for="Strict" value="@Model.Strict"/>
     <input type="hidden" asp-for="ApplicationName" value="@Model.ApplicationName"/>
     <input type="hidden" asp-for="SelectiveStores" value="@Model.SelectiveStores"/>
-    <input type="hidden" asp-for="ApplicationIdentifier" value="@Model.ApplicationIdentifier"/>
     <header class="text-center">
         <h1>@ViewData["Title"]</h1>
         <p class="lead text-secondary mt-3">@(displayName ?? "An application") is requesting access to your BTCPay Server account.</p>
@@ -50,12 +55,15 @@
 
     @if (Model.NeedsStorePermission && store == null)
     {
+        <input type="hidden" asp-for="Expiration"/>
+        <input type="hidden" asp-for="CustomExpirationDate"/>
+        <input type="hidden" asp-for="CustomExpiresAt"/>
         @if (!Model.Stores.Any())
         {
             <div class="alert alert-warning mb-4" text-translate="true">
                 You currently have no stores configured.
             </div>
-            <button class="btn btn-secondary" name="command" id="consent-no" type="submit" value="Cancel" text-translate="true">Cancel</button>
+            <button class="btn btn-secondary" name="command" id="consent-no" type="submit" value="Cancel" formnovalidate text-translate="true">Cancel</button>
         }
         else
         {
@@ -66,7 +74,7 @@
             </div>
             <div class="d-flex gap-3">
                 <button class="btn btn-primary" name="command" id="continue" type="submit" value="SelectStores" text-translate="true">Continue</button>
-                <button class="btn btn-secondary" name="command" id="consent-no" type="submit" value="Cancel" text-translate="true">Cancel</button>
+                <button class="btn btn-secondary" name="command" id="consent-no" type="submit" value="Cancel" formnovalidate text-translate="true">Cancel</button>
             </div>
         }
     }
@@ -86,6 +94,8 @@
             <input asp-for="Label" class="form-control"/>
             <span asp-validation-for="Label" class="text-danger"></span>
         </div>
+
+        <partial name="_APIKeyExpiration" model="Model"/>
 
         <h2 class="h5 fw-semibold mt-4" text-translate="true">Permissions</h2>
         @if (!groupedPermissions.Any())
@@ -139,7 +149,7 @@
         }
         <div class="d-flex gap-3">
             <button class="btn btn-primary" name="command" id="consent-yes" type="submit" value="Authorize" text-translate="true">Authorize app</button>
-            <button class="btn btn-secondary" name="command" id="consent-no" type="submit" value="Cancel" text-translate="true">Cancel</button>
+            <button class="btn btn-secondary" name="command" id="consent-no" type="submit" value="Cancel" formnovalidate text-translate="true">Cancel</button>
         </div>
     }
 </form>

@@ -70,11 +70,25 @@ implementation.
 
 ## API Documentation
 
-Keep Swagger descriptions concise and practical. Avoid pedantic explanations of
-routine behavior, such as applying filters before pagination, or implementation
-details such as ordering tie-breakers unless API consumers need them. A bug fix
-that restores expected behavior does not require expanding an already adequate
-description.
+Keep Swagger descriptions concise and practical:
+
+- Document what users cannot readily infer from the endpoint name, request
+  schema, or response schema.
+- Do not repeat the summary in the description. Omit the description when it
+  adds nothing.
+- Explain units, defaults, special values, and non-obvious consequences.
+- Avoid stating obvious validation rules, such as expiration being in the
+  future. Document constraints only when users could reasonably misunderstand
+  them.
+- Avoid routine behavior, such as applying filters before pagination, and
+  implementation details, such as ordering tie-breakers, unless API consumers
+  need them.
+- Prefer removing redundant wording over merely shortening it. For example,
+  remove "Create a new API Key with an optional expiration"; keep "Expiration
+  time in Unix seconds, or null for no expiration."
+
+A bug fix that restores expected behavior does not require expanding an already
+adequate description.
 
 ## Frontend Selectors
 

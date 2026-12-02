@@ -12,6 +12,9 @@ namespace BTCPayServer.Client.Models
         [JsonConverter(typeof(NBitcoin.JsonConverters.DateTimeToUnixTimeConverter))]
         public DateTimeOffset? Created { get; set; }
 
+        [JsonConverter(typeof(DateTimeToUnixTime64Converter))]
+        public DateTimeOffset? ExpiresAt { get; set; }
+
         [JsonProperty(ItemConverterType = typeof(PermissionJsonConverter))]
         public Permission[] Permissions { get; set; }
     }

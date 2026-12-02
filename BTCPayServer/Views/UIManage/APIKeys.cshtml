@@ -33,6 +33,7 @@
                     <vc:date-column></vc:date-column>
                     <th text-translate="true">Id</th>
                     <th text-translate="true">Label</th>
+                    <th text-translate="true">Expiration</th>
                     <th text-translate="true" class="w-125px">Key</th>
                     <th text-translate="true">Permissions</th>
                     <th class="actions-col"></th>
@@ -48,6 +49,20 @@
                             <td class="date-col">@keyData.CreatedAt?.ToBrowserDate()</td>
                             <td><code>@keyData.Id</code></td>
                             <td>@keyData.Label</td>
+                            <td class="api-key-list__expiration">
+                                @if (keyData.ExpiresAt is { } expiresAt)
+                                {
+                                    <span>@expiresAt.ToBrowserDate(ViewsRazor.DateDisplayFormat.Relative)</span>
+                                    @if (expiresAt <= DateTimeOffset.UtcNow)
+                                    {
+                                        <span class="badge bg-secondary api-key-list__expired" text-translate="true">Expired</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <span text-translate="true">No expiration</span>
+                                }
+                            </td>
                             <td>
                                 @if (keyData.Key is not null)
                                 {

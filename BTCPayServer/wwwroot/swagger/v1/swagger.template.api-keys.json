@@ -159,8 +159,17 @@
                     "API Keys"
                 ],
                 "summary": "Create a new API Key",
-                "description": "Create a new API Key",
                 "responses": {
+                    "422": {
+                        "description": "Invalid request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationProblemDetails"
+                                }
+                            }
+                        }
+                    },
                     "200": {
                         "description": "Information about the new API key",
                         "content": {
@@ -205,6 +214,12 @@
                                         "description": "The label of the new API Key",
                                         "nullable": true
                                     },
+                                    "expiresAt": {
+                                        "type": "integer",
+                                        "format": "int64",
+                                        "description": "Expiration time in Unix seconds, or null for no expiration.",
+                                        "nullable": true
+                                    },
                                     "permissions": {
                                         "type": "array",
                                         "description": "The permissions granted to this API Key (See API Key Authentication)",
@@ -235,13 +250,22 @@
                     "API Keys"
                 ],
                 "summary": "Create a new API Key for a user",
-                "description": "Create a new API Key for a user",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/UserIdOrEmail"
                     }
                 ],
                 "responses": {
+                    "422": {
+                        "description": "Invalid request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationProblemDetails"
+                                }
+                            }
+                        }
+                    },
                     "200": {
                         "description": "Information about the new API key",
                         "content": {
@@ -284,6 +308,12 @@
                                     "label": {
                                         "type": "string",
                                         "description": "The label of the new API Key",
+                                        "nullable": true
+                                    },
+                                    "expiresAt": {
+                                        "type": "integer",
+                                        "format": "int64",
+                                        "description": "Expiration time in Unix seconds, or null for no expiration.",
                                         "nullable": true
                                     },
                                     "permissions": {
@@ -336,6 +366,12 @@
                         "format": "unix-time",
                         "description": "Timestamp when the API Key was created. (null if created before 2.4.4)",
                         "example": 1710598234,
+                        "nullable": true
+                    },
+                    "expiresAt": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Expiration time in Unix seconds, or null for no expiration.",
                         "nullable": true
                     },
                     "permissions": {

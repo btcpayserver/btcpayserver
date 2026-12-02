@@ -50,7 +50,7 @@ namespace BTCPayServer.Security.Greenfield
                 return AuthenticateResult.NoResult();
 
             var key = await apiKeyRepository.GetKey(new APIKeyRepository.Selector.ByApiKey(apiKey), true);
-            if (key is null)
+            if (key is null || key.ExpiresAt is { } expiresAt && DateTimeOffset.UtcNow >= expiresAt)
                 return Fail($"ApiKey authentication failed: Unknown API Key");
             var loggingContext = new UserService.CanLoginContext(key.User, baseUrl: Request.GetRequestBaseUrl());
             if (!await userService.CanLogin(loggingContext))

@@ -7,7 +7,7 @@
                     "Authorization"
                 ],
                 "summary": "Authorize User",
-                "description": "Redirect the browser to this endpoint to request the user to generate an api-key with specific permissions",
+                "description": "Redirect the browser here to request a new API key with specific permissions.",
                 "parameters": [
                     {
                         "name": "permissions",
@@ -58,7 +58,7 @@
                     },
                     {
                         "name": "redirect",
-                        "description": "The url to redirect to after the user consents, with the query parameters appended to it: permissions, user-id, api-key. If not specified, user is redirected to their API Key list.",
+                        "description": "HTTP(S) callback URL receiving a form POST with apiKey, userId, and permissions[] after consent. If omitted, returns to the API key list.",
                         "in": "query",
                         "schema": {
                             "type": "string",
@@ -66,16 +66,6 @@
                             "nullable": true
                         },
                         "x-position": 5
-                    },
-                    {
-                        "name": "applicationIdentifier",
-                        "description": "If specified, BTCPay Server will check if there is an existing API key associated with the user that also has this application identifier, redirect host AND the permissions required match(takes selectiveStores and strict into account). `applicationIdentifier` is ignored if redirect is not specified.",
-                        "in": "query",
-                        "schema": {
-                            "type": "string",
-                            "nullable": true
-                        },
-                        "x-position": 6
                     }
                 ],
                 "responses": {
@@ -84,9 +74,6 @@
                         "content": {
                             "text/html": {}
                         }
-                    },
-                    "307": {
-                        "description": "Makes browser do an HTTP POST request to the specified url in `redirect` with a JSON body consisting of `apiKey` (the api key created or matched), `permissions` (the permissions the user consented to), and `userId` (the id of the user that consented) upon consent"
                     },
                     "401": {
                         "description": "Missing authorization",

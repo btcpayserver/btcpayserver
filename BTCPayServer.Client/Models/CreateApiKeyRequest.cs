@@ -1,3 +1,4 @@
+using System;
 using BTCPayServer.Client.JsonConverters;
 using Newtonsoft.Json;
 
@@ -6,6 +7,9 @@ namespace BTCPayServer.Client.Models
     public class CreateApiKeyRequest
     {
         public string Label { get; set; }
+
+        [JsonConverter(typeof(DateTimeToUnixTime64Converter))]
+        public DateTimeOffset? ExpiresAt { get; set; }
 
         [JsonProperty(ItemConverterType = typeof(PermissionJsonConverter))]
         public Permission[] Permissions { get; set; }

@@ -29,6 +29,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Rewrite;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -204,8 +205,10 @@ namespace BTCPayServer.Hosting
 
             services.Replace(ServiceDescriptor.Singleton<IJsonHelper, StrictJsonHelper>());
 
+            services.AddSingleton<BlazorConnectionHandler>();
             services.AddServerSideBlazor().AddHubOptions(o =>
             {
+                o.AddFilter<BlazorConnectionHandler>();
                 // PSBT with previous transactions could become
                 // easily too big to get signed without this.
                 o.MaximumReceiveMessageSize = BlazorMaximumReceiveMessageSize;

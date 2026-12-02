@@ -45,6 +45,7 @@ namespace BTCPayServer.Controllers.Greenfield
         private readonly BTCPayServerOptions _options;
         private readonly IAuthorizationService _authorizationService;
         private readonly UserService _userService;
+        private readonly BTCPayServerSecurityStampValidator.SecurityStampInvalidator _securityStampInvalidator;
         private readonly UriResolver _uriResolver;
         private readonly FileService _fileService;
 
@@ -61,7 +62,8 @@ namespace BTCPayServer.Controllers.Greenfield
             UserService userService,
             UriResolver uriResolver,
             FileService fileService,
-            Logs logs)
+            Logs logs,
+            BTCPayServerSecurityStampValidator.SecurityStampInvalidator securityStampInvalidator)
         {
             this.Logs = logs;
             _userManager = userManager;
@@ -75,6 +77,7 @@ namespace BTCPayServer.Controllers.Greenfield
             _options = options;
             _authorizationService = authorizationService;
             _userService = userService;
+            _securityStampInvalidator = securityStampInvalidator;
             _uriResolver = uriResolver;
             _fileService = fileService;
         }
@@ -187,6 +190,8 @@ namespace BTCPayServer.Controllers.Greenfield
                 if (passwordValidation.Succeeded)
                 {
                     var setUserResult = await _userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+                    if (setUserResult.Succeeded)
+                        _securityStampInvalidator.Invalidate(user.Id);
                     if (!setUserResult.Succeeded)
                     {
                         ModelState.AddModelError(nameof(request.Email), "Unexpected error occurred setting password for user.");

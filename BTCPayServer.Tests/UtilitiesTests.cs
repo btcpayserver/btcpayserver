@@ -74,7 +74,8 @@ namespace BTCPayServer.Tests
                             if (inner.Contains("type=\"submit\""))
                             {
                                 var m = Regex.Match(inner, "value=\"(.*?)\"");
-                                if (m.Success)
+                                // value="@something" is Razor code, not text to translate
+                                if (m.Success && !m.Groups[1].Value.StartsWith('@'))
                                 {
                                     _defaultTranslatedKeys.Add(m.Groups[1].Value);
                                 }

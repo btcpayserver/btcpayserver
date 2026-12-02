@@ -123,8 +123,10 @@ public class UIStoreOnChainWalletsController(
     public async Task<IActionResult> UpdateWallet(
         [FromForm] WalletSetupViewModel vm,
         [FromRoute] string storeId = null,
-        [FromRoute] string cryptoCode = null)
+        [FromRoute] string cryptoCode = null,
+        [FromRoute] WalletSetupMethod? method = null)
     {
+        vm.Method ??= method;
         vm.StoreId = storeId ?? vm.StoreId;
         vm.CryptoCode = cryptoCode ?? vm.CryptoCode;
 

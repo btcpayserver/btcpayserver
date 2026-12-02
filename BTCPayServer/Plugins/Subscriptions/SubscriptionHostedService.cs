@@ -41,7 +41,7 @@ public class SubscriptionHostedService(
 {
     record Poll;
 
-    public record SubscribeRequest(string CheckoutId);
+    public record SubscribeRequest(string CheckoutId, string? InvoiceId = null, string? PreviousInvoiceId = null);
 
     public Task Do(CancellationToken cancellationToken)
         => base.RunEvent(new Poll(), cancellationToken);
@@ -86,11 +86,15 @@ public class SubscriptionHostedService(
         }
         else if (evt is SubscribeRequest subscribeRequest)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var ctx = subCtx.Context;
             var checkout = await ctx.PlanCheckouts.GetCheckout(subscribeRequest.CheckoutId);
             if (checkout?.IsExpired is not false)
                 throw new InvalidOperationException("Checkout not found or expired");
             if (checkout.Invoice is { Status: not (Data.InvoiceData.Expired or Data.InvoiceData.Invalid) })
+                return;
+            // Another submission may have attached an invoice while this one was being created.
+            if (checkout.InvoiceId != subscribeRequest.PreviousInvoiceId)
                 return;
             if (checkout.CreditedByInvoice != 0m)
                 throw new InvalidOperationException("The previous checkout invoice has not been reconciled");
@@ -105,14 +109,15 @@ public class SubscriptionHostedService(
                 await ctx.SaveChangesAsync();
             }
 
-            if (checkout.IsTrial)
+            if (subscribeRequest.InvoiceId is not { } invoiceId)
             {
                 await StartPlanCheckoutWithoutInvoice(subCtx, checkout);
+                return;
             }
-            else
-            {
-                await CreateInvoiceForCheckout(subCtx, checkout);
-            }
+            if (checkout.SubscriberId is { } subscriberId)
+                ctx.SubscribersInvoices.Add(new() { SubscriberId = subscriberId, InvoiceId = invoiceId });
+            checkout.InvoiceId = invoiceId;
+            await ctx.SaveChangesAsync();
         }
         else if (evt is SuspendRequest suspendRequest)
         {
@@ -190,7 +195,18 @@ public class SubscriptionHostedService(
     public static string GetPlanCheckoutTag(string planCheckoutId) => $"SUBS#{planCheckoutId}";
     public static string? GetPlanCheckoutIdFromInvoice(InvoiceEntity invoiceEntiy) => invoiceEntiy.GetInternalTags("SUBS#").FirstOrDefault();
 
-    private async Task CreateInvoiceForCheckout(SubscriptionContext subCtx, PlanCheckoutData checkout)
+    private static decimal GetAmountDue(SubscriptionContext subCtx, PlanCheckoutData checkout)
+    {
+        var plan = checkout.Plan;
+        var existingCredit = checkout.Subscriber?.GetCredit() ?? 0m;
+        var amount = checkout.CreditPurchase ?? (subCtx.RoundAmount(plan.Price, plan.Currency) - existingCredit);
+        if (checkout.OnPay == PlanCheckoutData.OnPayBehavior.HardMigration &&
+            checkout.Subscriber?.GetUnusedPeriodAmount(subCtx.Now) is decimal unusedAmount)
+            amount -= subCtx.RoundAmount(unusedAmount, plan.Currency);
+        return Math.Max(amount, 0);
+    }
+
+    private async Task<string> CreateInvoiceForCheckout(SubscriptionContext subCtx, PlanCheckoutData checkout, decimal amount)
     {
         var invoiceMetadata = JsonParser.ParseObject(checkout.InvoiceMetadata);
         if (checkout.NewSubscriber)
@@ -202,44 +218,21 @@ public class SubscriptionHostedService(
             invoiceMetadata["buyerEmail"] = email;
 
         var plan = checkout.Plan;
-        var existingCredit = checkout.Subscriber?.GetCredit() ?? 0m;
-        var amount = checkout.CreditPurchase ?? (subCtx.RoundAmount(plan.Price, plan.Currency) - existingCredit);
-        if (checkout.OnPay == PlanCheckoutData.OnPayBehavior.HardMigration &&
-            checkout.Subscriber?.GetUnusedPeriodAmount(subCtx.Now) is decimal unusedAmount)
-            amount -= subCtx.RoundAmount(unusedAmount, plan.Currency);
-        amount = Math.Max(amount, 0);
-
-        if (amount > 0)
-        {
-            using var scope = scopeFactory.CreateScope();
-            var invoiceController = scope.ServiceProvider.GetRequiredService<UIInvoiceController>();
-            var request = await invoiceController.CreateInvoiceCoreRaw(new()
-                {
-                    Currency = plan.Currency,
-                    Amount = amount,
-                    Checkout = new()
-                    {
-                        RedirectAutomatically = true,
-                        RedirectURL = checkout.GetRedirectUrl()
-                    },
-                    Metadata = invoiceMetadata
-                }, plan.Offering.App.StoreData, checkout.BaseUrl.ToString(),
-                [GetPlanCheckoutTag(checkout.Id)], CancellationToken.None);
-            if (checkout.SubscriberId is not null)
+        using var scope = scopeFactory.CreateScope();
+        var invoiceController = scope.ServiceProvider.GetRequiredService<UIInvoiceController>();
+        var request = await invoiceController.CreateInvoiceCoreRaw(new()
             {
-                subCtx.Context.SubscribersInvoices.Add(new()
+                Currency = plan.Currency,
+                Amount = amount,
+                Checkout = new()
                 {
-                    SubscriberId = checkout.SubscriberId.Value,
-                    InvoiceId = request.Id
-                });
-            }
-            checkout.InvoiceId = request.Id;
-            await subCtx.Context.SaveChangesAsync();
-        }
-        else
-        {
-            await StartPlanCheckoutWithoutInvoice(subCtx, checkout);
-        }
+                    RedirectAutomatically = true,
+                    RedirectURL = checkout.GetRedirectUrl()
+                },
+                Metadata = invoiceMetadata
+            }, plan.Offering.App.StoreData, checkout.BaseUrl.ToString(),
+            [GetPlanCheckoutTag(checkout.Id)], subCtx.CancellationToken);
+        return request.Id;
     }
 
     class MembershipServerSettings
@@ -432,8 +425,25 @@ public class SubscriptionHostedService(
         return plansToUpdate;
     }
 
-    public Task ProceedToSubscribe(string checkoutId, CancellationToken cancellationToken)
-    => RunEvent(new SubscribeRequest(checkoutId), cancellationToken);
+    public async Task ProceedToSubscribe(string checkoutId, CancellationToken cancellationToken)
+    {
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, CancellationToken);
+        cancellationToken = linkedCts.Token;
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var subCtx = CreateContext(cancellationToken);
+        var checkout = await subCtx.Context.PlanCheckouts.GetCheckout(checkoutId);
+        if (checkout?.IsExpired is not false)
+            throw new InvalidOperationException("Checkout not found or expired");
+        if (checkout.Invoice is { Status: not (Data.InvoiceData.Expired or Data.InvoiceData.Invalid) })
+            return;
+        checkout.SuccessRedirectUrl ??= checkout.Plan.Offering.SuccessRedirectUrl ??
+                                        linkGenerator.PlanCheckoutDefaultLink(checkout.BaseUrl);
+        var amount = checkout.IsTrial ? 0m : GetAmountDue(subCtx, checkout);
+        var invoiceId = amount > 0m ? await CreateInvoiceForCheckout(subCtx, checkout, amount) : null;
+        // Once created, link the invoice even if the HTTP request disconnected.
+        await RunEvent(new SubscribeRequest(checkoutId, invoiceId, checkout.InvoiceId),
+            invoiceId is null ? cancellationToken : CancellationToken).WaitAsync(CancellationToken);
+    }
 
     private async Task StartPlanCheckoutWithoutInvoice(SubscriptionContext subCtx, PlanCheckoutData checkout)
     {
@@ -770,7 +780,8 @@ public class SubscriptionHostedService(
         };
         ctx.PlanCheckouts.Add(checkout);
         await ctx.SaveChangesAsync();
-        await this.CreateInvoiceForCheckout(subCtx, checkout);
+        await ProceedToSubscribe(checkout.Id, CancellationToken);
+        await ctx.Entry(checkout).ReloadAsync();
         return checkout.InvoiceId;
     }
 

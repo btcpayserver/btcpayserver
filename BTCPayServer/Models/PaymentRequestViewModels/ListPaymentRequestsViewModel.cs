@@ -116,8 +116,6 @@ namespace BTCPayServer.Models.PaymentRequestViewModels
             Currency = data.Currency;
             Description = blob.Description;
             ExpiryDate = data.Expiry?.UtcDateTime;
-            Email = blob.Email;
-            ReferenceId = data.ReferenceId;
             AllowCustomPaymentAmounts = blob.AllowCustomPaymentAmounts;
             Created = data.Created;
             switch (data.Status)
@@ -140,9 +138,9 @@ namespace BTCPayServer.Models.PaymentRequestViewModels
             }
         }
         public StoreBrandingViewModel StoreBranding { get; set; }
+        // Only populated by the authenticated merchant listing, never the public page or hub.
         public string ReferenceId { get; set; }
         public bool AllowCustomPaymentAmounts { get; set; }
-        public string Email { get; set; }
         public string Status { get; set; }
         public bool IsPending { get; set; }
         public decimal AmountCollected { get; set; }

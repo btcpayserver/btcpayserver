@@ -133,7 +133,7 @@ namespace BTCPayServer.Hosting
                 new LndHubConnectionStringHandler(client));
             services.TryAddSingleton<LightningClientFactoryService>();
             services.AddHttpClient(LightningClientFactoryService.NamedClient)
-                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
             services.AddHttpClient(LightningClientFactoryService.SafeNamedClient)
                 .UseSSRFProtection()
                 .ConfigurePrimaryHttpMessageHandler((handler, _) =>

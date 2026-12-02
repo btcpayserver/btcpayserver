@@ -114,7 +114,7 @@ namespace BTCPayServer.Plugins.Bitpay.Security
             {
                 try
                 {
-                    token = JObject.Parse(body).GetValue("token", StringComparison.OrdinalIgnoreCase)?.Value<string>();
+                    token = JsonParser.ParseObject(body).GetValue("token", StringComparison.OrdinalIgnoreCase)?.Value<string>();
                 }
                 catch { }
             }

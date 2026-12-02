@@ -18,7 +18,7 @@
         <div class="form-group">
             <div class="d-flex align-items-center justify-content-between gap-3">
                 <label asp-for="Email" class="form-label"></label>
-                @if (Model.RequiresEmailConfirmation)
+                @if (Model.RequiresEmailConfirmation && !Model.EmailConfirmed)
                 {
                     <button asp-action="SendVerificationEmail" class="d-inline-flex align-items-center gap-1 btn btn-link p-0">
                         <vc:icon symbol="actions-email" />

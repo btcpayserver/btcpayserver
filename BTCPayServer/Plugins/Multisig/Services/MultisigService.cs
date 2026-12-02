@@ -211,7 +211,7 @@ public class MultisigService(
             """,
             new { setupIds });
         return rows
-            .Select(JArray.Parse)
+            .Select(row => JsonParser.ParseArray(row))
             .Select(arr => arr.Select(row => new PendingMultisigSetupParticipantData
             {
                 UserId = row["userId"]!.Value<string>(),

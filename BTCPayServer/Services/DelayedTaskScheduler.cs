@@ -15,6 +15,8 @@ namespace BTCPayServer.Services
         }
         record class TimerState(string Key, Func<Task> Act, DateTimeOffset ExecuteAt)
         {
+            internal Timer? Timer { get; set; }
+
             internal TimeSpan NextWait()
             {
                 var due = ExecuteAt - DateTimeOffset.UtcNow;
@@ -49,6 +51,7 @@ namespace BTCPayServer.Services
 
                 var state = new TimerState(key, act, executeAt);
                 var timer = new Timer(TimerCallback, state, Timeout.Infinite, Timeout.Infinite);
+                state.Timer = timer;
                 _timers.Add(key, timer);
                 timer.Change(state.NextWait(), Timeout.InfiniteTimeSpan);
             }
@@ -73,10 +76,9 @@ namespace BTCPayServer.Services
                 }
                 finally
                 {
-                    Timer? timer = null;
                     lock (_timers)
                     {
-                        if (_timers.TryGetValue(s.Key, out timer))
+                        if (_timers.TryGetValue(s.Key, out var timer) && ReferenceEquals(timer, s.Timer))
                         {
                             if (run)
                                 _timers.Remove(s.Key);
@@ -84,7 +86,8 @@ namespace BTCPayServer.Services
                                 timer.Change(s.NextWait(), Timeout.InfiniteTimeSpan);
                         }
                     }
-                    timer?.Dispose();
+                    if (run)
+                        s.Timer?.Dispose();
                 }
             });
         }

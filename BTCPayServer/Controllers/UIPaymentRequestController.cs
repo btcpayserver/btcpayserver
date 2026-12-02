@@ -125,6 +125,7 @@ namespace BTCPayServer.Controllers
 
             var items = result.Select(data => new ViewPaymentRequestViewModel(data)
             {
+                ReferenceId = data.ReferenceId,
                 AmountFormatted = _displayFormatter.Currency(data.Amount, data.Currency)
             }).ToList();
 
@@ -376,14 +377,6 @@ namespace BTCPayServer.Controllers
             }
 
             var form = Form.Parse(formData.Config);
-            if (!string.IsNullOrEmpty(prBlob.Email))
-            {
-                var emailField = form.GetFieldByFullName("buyerEmail");
-                if (emailField is not null)
-                {
-                    emailField.Value = prBlob.Email;
-                }
-            }
 
             if (Request.Method == "POST" && Request.HasFormContentType)
             {

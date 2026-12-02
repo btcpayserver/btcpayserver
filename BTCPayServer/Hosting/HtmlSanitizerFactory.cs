@@ -125,7 +125,11 @@ internal static class HtmlSanitizerFactory
 
             if (element.LocalName.Equals("img", StringComparison.OrdinalIgnoreCase))
             {
-                element.ClassList.Add("img-fluid");
+                // AngleSharp's ClassList de-duplicates in quadratic time.
+                var classes = (element.GetAttribute("class") ?? string.Empty)
+                    .Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries);
+                if (!classes.Contains("img-fluid"))
+                    element.SetAttribute("class", string.Join(' ', classes.Distinct().Append("img-fluid")));
             }
             else if (element.LocalName.Equals("iframe", StringComparison.OrdinalIgnoreCase))
             {

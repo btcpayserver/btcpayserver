@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using BTCPayServer.Abstractions.Constants;
@@ -49,6 +50,12 @@ namespace BTCPayServer.Controllers.Greenfield
             request ??= new CreateApiKeyRequest();
             request.Permissions ??= System.Array.Empty<Permission>();
 
+            if (request.ExpiresAt is { } expiresAt && expiresAt <= DateTimeOffset.UtcNow)
+            {
+                request.AddModelError(r => r.ExpiresAt, "Expiration must be in the future.", this);
+                return this.CreateValidationError(ModelState);
+            }
+
             if (request.Permissions.Length > 100)
             {
                 request.AddModelError(r => r.Permissions, "At most 100 permissions are allowed.", this);
@@ -83,6 +90,7 @@ namespace BTCPayServer.Controllers.Greenfield
             var key = APIKeyRepository.New();
             key.UserId = userId;
             key.Label = request.Label;
+            key.ExpiresAt = request.ExpiresAt?.ToUniversalTime();
             key.SetBlob(new APIKeyBlob()
             {
                 Permissions = requestedPermissions.Select(p => p.ToString()).ToArray()
@@ -129,7 +137,8 @@ namespace BTCPayServer.Controllers.Greenfield
             Permissions = Permission.ToPermissions(data.GetBlob().Permissions).ToArray(),
             ApiKey = data.Key,
             Label = data.Label ?? string.Empty,
-            Created = data.CreatedAt
+            Created = data.CreatedAt,
+            ExpiresAt = data.ExpiresAt
         };
     }
 }

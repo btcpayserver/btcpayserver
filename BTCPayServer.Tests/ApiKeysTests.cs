@@ -138,24 +138,22 @@ namespace BTCPayServer.Tests
             //permissions
             //strict
             //selectiveStores
-            //redirect
-            //appidentifier
-            var appidentifier = "testapp";
+            var applicationName = "testapp";
             var callbackUrl = s.ServerUri + "postredirect-callback-test";
             var authUrl = BTCPayServerClient.GenerateAuthorizeUri(s.ServerUri,
-                new[] { Policies.CanModifyServerSettings }, applicationDetails: (appidentifier, new Uri(callbackUrl))).ToString();
+                new[] { Policies.CanModifyServerSettings }, redirect: new Uri(callbackUrl)).ToString() + $"&applicationName={applicationName}";
 
             // No upfront store selection with only server settings
             await s.GoToUrl(authUrl);
             await s.Page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
             var pageContent = await s.Page.ContentAsync();
-            Assert.Contains(appidentifier, pageContent);
+            Assert.Contains(applicationName, pageContent);
             Assert.True(await s.Page.Locator("select#StoreId").CountAsync() == 0);
 
             // No upfront store selection with selectiveStores being false
             authUrl = BTCPayServerClient.GenerateAuthorizeUri(s.ServerUri,
                 new[] { Policies.CanModifyStoreSettings, Policies.CanModifyServerSettings }, selectiveStores: false,
-                applicationDetails: (appidentifier, new Uri(callbackUrl))).ToString();
+                redirect: new Uri(callbackUrl)).ToString();
             await s.GoToUrl(authUrl);
             await s.Page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
             Assert.True(await s.Page.Locator("select#StoreId").CountAsync() == 0);
@@ -163,10 +161,8 @@ namespace BTCPayServer.Tests
             // Now with store settings
             authUrl = BTCPayServerClient.GenerateAuthorizeUri(s.ServerUri,
                 new[] { Policies.CanModifyStoreSettings, Policies.CanModifyServerSettings }, selectiveStores: true,
-                applicationDetails: (appidentifier, new Uri(callbackUrl))).ToString();
+                redirect: new Uri(callbackUrl)).ToString();
             await s.GoToUrl(authUrl);
-            var storeSettingsPageContent = await s.Page.ContentAsync();
-            Assert.Contains(appidentifier, storeSettingsPageContent);
 
             // Select a store
             await s.Page.SelectOptionAsync("#StoreId", user.StoreId);
@@ -185,19 +181,20 @@ namespace BTCPayServer.Tests
 
             var apiKeyRepo = s.Server.PayTester.GetService<APIKeyRepository>();
             var accessToken = await GetAccessTokenFromCallbackResult(s);
+            var initialApplicationKey = accessToken;
             await TestApiAgainstAccessToken(accessToken, tester, user,
                 (await apiKeyRepo.GetKey(accessToken)).GetBlob().Permissions);
 
             // An application-provided store scope must not bypass the user's store selection
             authUrl = BTCPayServerClient.GenerateAuthorizeUri(s.ServerUri,
                 new[] { $"{Policies.CanModifyStoreSettings}:otherstore" }, selectiveStores: true,
-                applicationDetails: (null, new Uri(callbackUrl))).ToString();
+                redirect: new Uri(callbackUrl)).ToString();
             await s.GoToUrl(authUrl);
             await Expect(s.Page.Locator("select#StoreId")).ToHaveCountAsync(1);
 
             authUrl = BTCPayServerClient.GenerateAuthorizeUri(s.ServerUri,
                 new[] { Policies.CanModifyStoreSettings, $"{Policies.CanModifyStoreSettings}:otherstore" }, selectiveStores: true,
-                applicationDetails: (null, new Uri(callbackUrl))).ToString();
+                redirect: new Uri(callbackUrl)).ToString();
             await s.GoToUrl(authUrl);
             await s.Page.SelectOptionAsync("#StoreId", user.StoreId);
             await s.Page.Locator("#continue").ClickAsync();
@@ -209,7 +206,7 @@ namespace BTCPayServer.Tests
                 (await apiKeyRepo.GetKey(accessToken)).GetBlob().Permissions);
 
             authUrl = BTCPayServerClient.GenerateAuthorizeUri(s.ServerUri,
-                new[] { Policies.CanModifyStoreSettings, Policies.CanModifyServerSettings }, false, true, (null, new Uri(callbackUrl))).ToString();
+                new[] { Policies.CanModifyStoreSettings, Policies.CanModifyServerSettings }, false, true, new Uri(callbackUrl)).ToString();
 
             await s.GoToUrl(authUrl);
             var kukksappPageContent = await s.Page.ContentAsync();
@@ -236,28 +233,34 @@ namespace BTCPayServer.Tests
             await TestApiAgainstAccessToken(accessToken, tester, user,
                 (await apiKeyRepo.GetKey(accessToken)).GetBlob().Permissions);
 
-            //let's test the app identifier system
-            TestLogs.LogInformation("Checking app identifier system");
+            TestLogs.LogInformation("Checking repeated authorization");
             authUrl = BTCPayServerClient.GenerateAuthorizeUri(s.ServerUri,
-                new[] { Policies.CanModifyStoreSettings, Policies.CanModifyServerSettings }, false, true, (appidentifier, new Uri(callbackUrl))).ToString();
+                new[] { Policies.CanModifyStoreSettings, Policies.CanModifyServerSettings }, false, true, new Uri(callbackUrl)).ToString();
 
-            //if it's the same, go to the confirm page
+            // The same application and store still require consent and generate a fresh key.
             await s.GoToUrl(authUrl);
 
             // Select the same store
             await s.Page.SelectOptionAsync("#StoreId", user.StoreId);
             await s.Page.Locator("#continue").ClickAsync();
 
-            var confirmPageContent = await s.Page.ContentAsync();
-            Assert.Contains("previously generated the API Key", confirmPageContent);
+            await Expect(s.Page.Locator("#consent-yes")).ToBeVisibleAsync();
+            await s.Page.Locator(".api-key-expiration__preset").SelectOptionAsync("7");
+            await s.Page.Locator(".api-key-authorization__back button").ClickAsync();
+            await s.Page.SelectOptionAsync("#StoreId", user.StoreId);
             await s.Page.Locator("#continue").ClickAsync();
-            await s.Page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
-            Assert.Equal(callbackUrl, s.Page.Url);
+            await Expect(s.Page.Locator(".api-key-expiration__preset")).ToHaveValueAsync("7");
+            await s.Page.Locator("#consent-yes").ClickAsync();
+            await Expect(s.Page).ToHaveURLAsync(callbackUrl);
+            var freshApplicationKey = await GetAccessTokenFromCallbackResult(s);
+            Assert.NotEqual(initialApplicationKey.ApiKey, freshApplicationKey.ApiKey);
+            Assert.Null((await user.CreateClientFromAPIKey(initialApplicationKey.ApiKey).GetCurrentAPIKeyInfo()).ExpiresAt);
+            Assert.NotNull((await user.CreateClientFromAPIKey(freshApplicationKey.ApiKey).GetCurrentAPIKeyInfo()).ExpiresAt);
 
-            //same app but different redirect = nono
+            // A different callback still requires consent before disclosing a key.
             authUrl = BTCPayServerClient.GenerateAuthorizeUri(s.ServerUri,
                 new[] { Policies.CanModifyStoreSettings, Policies.CanModifyServerSettings }, false, true,
-                (appidentifier, new Uri("https://international.local/callback"))).ToString();
+                new Uri("https://international.local/callback")).ToString();
 
             await s.GoToUrl(authUrl);
 
@@ -265,8 +268,7 @@ namespace BTCPayServer.Tests
             await s.Page.SelectOptionAsync("#StoreId", user.StoreId);
             await s.Page.Locator("#continue").ClickAsync();
 
-            var internationalPageContent = await s.Page.ContentAsync();
-            Assert.DoesNotContain("previously generated the API Key", internationalPageContent);
+            await Expect(s.Page.Locator("#consent-yes")).ToBeVisibleAsync();
             Assert.False(s.Page.Url.StartsWith("https://international.local/callback"));
 
             // Make sure we can check all permissions when not an admin
@@ -296,6 +298,12 @@ namespace BTCPayServer.Tests
             await s.Page.Locator("#continue").ClickAsync();
             var emptyPageContent = await s.Page.ContentAsync();
             Assert.Contains("There are no associated permissions to the API key being requested", emptyPageContent);
+
+            await s.Page.Locator(".api-key-expiration__preset").SelectOptionAsync("custom");
+            await s.Page.Locator("#consent-yes").ClickAsync();
+            await Expect(s.Page.Locator(".api-key-expiration__date")).ToBeFocusedAsync();
+            await s.Page.Locator("#consent-no").ClickAsync();
+            await Expect(s.Page).ToHaveURLAsync(new Uri(s.ServerUri, "account/apikeys").ToString());
         }
 
         [Fact]
@@ -311,12 +319,11 @@ namespace BTCPayServer.Tests
             await s.GoToLogin();
             await s.LogIn(user.RegisterDetails.Email, user.RegisterDetails.Password);
 
-            const string applicationIdentifier = "selective-permission-test";
             var callbackUrl = s.ServerUri + "postredirect-callback-test";
             var requestedPermissions = new[] { Policies.CanModifyStoreSettings, Policies.CanViewProfile };
             var authUrl = BTCPayServerClient.GenerateAuthorizeUri(s.ServerUri, requestedPermissions,
                 strict: false, selectiveStores: true,
-                applicationDetails: (applicationIdentifier, new Uri(callbackUrl))).ToString();
+                redirect: new Uri(callbackUrl)).ToString();
 
             await s.GoToUrl(authUrl);
             await s.Page.SelectOptionAsync("#StoreId", user.StoreId);
@@ -330,11 +337,10 @@ namespace BTCPayServer.Tests
             var permissions = (await apiKeyRepo.GetKey(accessToken)).GetBlob().Permissions;
             Assert.Equal(new[] { Policies.CanViewProfile }, permissions);
 
-            // An existing key without every requested permission is not sufficient. Show consent again so the
-            // user can decide whether to grant the newly requested permission.
+            // Show consent again so the user can decide whether to grant the newly requested permission.
+            var previousAccessToken = accessToken;
             await s.GoToUrl(authUrl);
             Assert.Equal(1, await s.Page.Locator("select#StoreId").CountAsync());
-            Assert.DoesNotContain("previously generated the API Key", await s.Page.ContentAsync());
 
             await s.Page.SelectOptionAsync("#StoreId", user.StoreId);
             await s.Page.Locator("#continue").ClickAsync();
@@ -342,9 +348,117 @@ namespace BTCPayServer.Tests
             await s.Page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
 
             accessToken = await GetAccessTokenFromCallbackResult(s);
+            Assert.NotEqual(previousAccessToken.ApiKey, accessToken.ApiKey);
+            await user.CreateClientFromAPIKey(previousAccessToken.ApiKey).GetCurrentAPIKeyInfo();
             permissions = (await apiKeyRepo.GetKey(accessToken)).GetBlob().Permissions;
             Assert.Contains(Policies.CanViewProfile, permissions);
             Assert.Contains(Permission.Create(Policies.CanModifyStoreSettings, user.StoreId).ToString(), permissions);
+        }
+
+        [Fact]
+        [Trait("Playwright", "Playwright-2")]
+        public async Task CanCreateApiKeysWithExpirationPresets()
+        {
+            await using var s = CreatePlaywrightTester();
+            await s.StartAsync();
+            var user = s.Server.NewAccount();
+            await user.GrantAccessAsync();
+            await s.GoToLogin();
+            await s.LogIn(user.RegisterDetails.Email, user.RegisterDetails.Password);
+            await s.GoToProfile(ManageNavPages.APIKeys);
+
+            var keyCount = 0;
+            foreach (var hours in new[] { 0, 1, 24, 7 * 24 })
+            {
+                await s.ClickPagePrimary();
+                var preset = s.Page.Locator(".api-key-expiration__preset");
+                await Expect(preset).ToHaveValueAsync("none");
+                await preset.SelectOptionAsync(hours switch { 0 => "none", 1 => "hour", _ => (hours / 24).ToString() });
+                var before = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                await s.ClickPagePrimary();
+                var apiKey = await (await s.FindAlertMessage()).Locator("code").TextContentAsync();
+                var info = await user.CreateClientFromAPIKey(apiKey).GetCurrentAPIKeyInfo();
+                if (hours == 0)
+                {
+                    Assert.Null(info.ExpiresAt);
+                }
+                else
+                {
+                    Assert.NotNull(info.ExpiresAt);
+                    Assert.InRange(info.ExpiresAt.Value, before.AddHours(hours), DateTimeOffset.UtcNow.AddHours(hours));
+                }
+                await Expect(s.Page.Locator(".api-key-list__expiration")).ToHaveCountAsync(++keyCount);
+                if (hours > 0)
+                    await Expect(s.Page.Locator(".api-key-list__expiration time").First).ToContainTextAsync("in ");
+            }
+        }
+
+        [Fact]
+        [Trait("Playwright", "Playwright-2")]
+        public async Task CustomApiKeyExpirationSurvivesValidationAndPermissionChanges()
+        {
+            await using var s = CreatePlaywrightTester();
+            await s.StartAsync();
+            var cdp = await s.Page.Context.NewCDPSessionAsync(s.Page);
+            await cdp.SendAsync("Emulation.setTimezoneOverride", new Dictionary<string, object> { ["timezoneId"] = "America/New_York" });
+            var user = s.Server.NewAccount();
+            await user.GrantAccessAsync();
+            await s.GoToLogin();
+            await s.LogIn(user.RegisterDetails.Email, user.RegisterDetails.Password);
+            await s.GoToProfile(ManageNavPages.APIKeys);
+            await s.ClickPagePrimary();
+
+            var preset = s.Page.Locator(".api-key-expiration__preset");
+            var date = s.Page.Locator(".api-key-expiration__date");
+            await preset.SelectOptionAsync("custom");
+            await s.Page.Locator("#btcpay\\.user\\.canviewprofile").SetCheckedAsync(true);
+            foreach (var invalidDate in new[] { "", "2000-01-01" })
+            {
+                await date.FillAsync(invalidDate);
+                // Exercise server validation rather than the browser's required/date range validation.
+                await s.Page.Locator("#page-primary").EvaluateAsync("element => element.formNoValidate = true");
+                await s.ClickPagePrimary();
+                await Expect(s.Page.Locator(".validation-summary-errors")).ToBeVisibleAsync();
+                await Expect(preset).ToHaveValueAsync("custom");
+                await Expect(date).ToHaveValueAsync(invalidDate);
+                await Expect(s.Page.Locator("#btcpay\\.user\\.canviewprofile")).ToBeCheckedAsync();
+            }
+
+            // The second Sunday in March loses an hour in New York. Expire at the following
+            // local midnight (04:00 UTC), not 24 hours after the selected day's midnight.
+            var selectedDate = new DateOnly(DateTimeOffset.UtcNow.Year + 1, 3, 8);
+            selectedDate = selectedDate.AddDays((7 - (int)selectedDate.DayOfWeek) % 7);
+            var selectedDay = selectedDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var expectedExpiration = new DateTimeOffset(selectedDate.Year, 3, selectedDate.Day + 1, 4, 0, 0, TimeSpan.Zero);
+            await date.FillAsync(selectedDay);
+            await s.Page.Locator("button[value='btcpay.store.canmodifystoresettings:change-store-mode']").ClickAsync();
+            await Expect(preset).ToHaveValueAsync("custom");
+            await Expect(date).ToHaveValueAsync(selectedDay);
+            await s.ClickPagePrimary();
+            var apiKey = await (await s.FindAlertMessage()).Locator("code").TextContentAsync();
+            var client = user.CreateClientFromAPIKey(apiKey);
+            var info = await client.GetCurrentAPIKeyInfo();
+            Assert.Equal(expectedExpiration, info.ExpiresAt);
+            Assert.Contains(Permission.Create(Policies.CanViewProfile), info.Permissions);
+            await Expect(s.Page.Locator(".api-key-list__expiration")).ToHaveCountAsync(1);
+
+            await using (var context = s.Server.PayTester.GetService<ApplicationDbContextFactory>().CreateContext())
+            {
+                var persisted = await context.ApiKeys.SingleAsync(k => k.Id == info.Id);
+                persisted.ExpiresAt = DateTimeOffset.UtcNow.AddDays(-1);
+                await context.SaveChangesAsync();
+            }
+            await s.Page.ReloadAsync();
+            await Expect(s.Page.Locator(".api-key-list__expired")).ToHaveCountAsync(1);
+            await s.Page.Locator(".api-key-list__view-usage").ClickAsync();
+            await Expect(s.Page.Locator(".api-key-analysis__all-permissions")).ToContainTextAsync(Policies.CanViewProfile);
+            await s.GoToProfile(ManageNavPages.APIKeys);
+            await s.Page.GetByRole(AriaRole.Link, new() { Name = "Delete", Exact = true }).ClickAsync();
+            await s.Page.Locator("#ConfirmInput").FillAsync("Delete");
+            await s.ConfirmModal();
+            await Expect(s.Page.Locator(".api-key-list__expiration")).ToHaveCountAsync(0);
+            var repository = s.Server.PayTester.GetService<APIKeyRepository>();
+            Assert.Null(await repository.GetKey(new APIKeyRepository.Selector.ById(info.Id)));
         }
 
         [Fact]

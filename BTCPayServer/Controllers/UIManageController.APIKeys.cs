@@ -127,7 +127,7 @@ namespace BTCPayServer.Controllers
 
         [HttpGet("~/api-keys/authorize")]
         public async Task<IActionResult> AuthorizeAPIKey(string[] permissions, string applicationName = null, Uri redirect = null,
-            bool strict = true, bool selectiveStores = false, string applicationIdentifier = null)
+            bool strict = true, bool selectiveStores = false)
         {
             if (!_btcPayServerEnvironment.IsSecure(HttpContext))
             {
@@ -157,16 +157,8 @@ namespace BTCPayServer.Controllers
                 ApplicationName = applicationName,
                 SelectiveStores = selectiveStores,
                 Strict = strict,
-                Permissions = string.Join(';', requestPermissions),
-                ApplicationIdentifier = applicationIdentifier
+                Permissions = string.Join(';', requestPermissions)
             };
-
-            var existingApiKey = await CheckForMatchingApiKey(requestPermissions, vm);
-            if (existingApiKey != null)
-            {
-                vm.ApiKey = existingApiKey.Key;
-                return View("ConfirmAPIKey", vm);
-            }
 
             vm = await SetViewModelValues(vm);
             AdjustVMForAuthorization(vm);
@@ -209,32 +201,22 @@ namespace BTCPayServer.Controllers
                 }
             }
 
+            var command = viewModel.Command?.ToLowerInvariant();
+            if (command == "authorize")
+                ValidateExpiration(viewModel);
+
             if (!ModelState.IsValid)
             {
                 return View(viewModel);
             }
 
-            var command = viewModel.Command?.ToLowerInvariant();
             switch (command)
             {
                 case "cancel":
                     return RedirectToAction("APIKeys");
 
                 case "authorize":
-                case "confirm":
-                    var key = command == "authorize"
-                        ? await CreateKey(viewModel, (viewModel.ApplicationIdentifier, viewModel.RedirectUrl?.AbsoluteUri))
-                        : await _apiKeyRepository.GetKey(new APIKeyRepository.Selector.ByApiKey(viewModel.ApiKey));
-                    if (key is null)
-                    {
-                        TempData.SetStatusMessageModel(new StatusMessageModel
-                        {
-                            Severity = StatusMessageModel.StatusSeverity.Error,
-                            Message = StringLocalizer["The API key was not found"].Value
-                        });
-                        return RedirectToAction("APIKeys");
-                    }
-                    key.Key ??= viewModel.ApiKey;
+                    var key = await CreateKey(viewModel);
 
                     if (viewModel.RedirectUrl != null)
                     {
@@ -265,19 +247,6 @@ namespace BTCPayServer.Controllers
                     return RedirectToAction("APIKeys");
 
                 default:
-                    var perms = viewModel.Permissions?.Split(';').ToArray() ?? Array.Empty<string>();
-                    if (perms.Any())
-                    {
-                        var requestPermissions = Permission.ToPermissions(perms)
-                            .Where(permission => _permissionService.IsValidPolicy(permission.Policy))
-                            .ToList();
-                        var existingApiKey = await CheckForMatchingApiKey(requestPermissions, viewModel);
-                        if (existingApiKey != null)
-                        {
-                            viewModel.ApiKey = existingApiKey.Key;
-                            return View("ConfirmAPIKey", viewModel);
-                        }
-                    }
                     return View(viewModel);
             }
         }
@@ -294,6 +263,7 @@ namespace BTCPayServer.Controllers
                 return ar;
             }
 
+            ValidateExpiration(viewModel);
             if (!ModelState.IsValid)
             {
                 return View(viewModel);
@@ -311,69 +281,30 @@ namespace BTCPayServer.Controllers
 
         private static bool IsSafeRedirect(Uri redirect) => redirect is { IsAbsoluteUri: true } && redirect.Scheme is "http" or "https";
 
-        private async Task<APIKeyData> CheckForMatchingApiKey(IEnumerable<Permission> requestedPermissions, AuthorizeApiKeysViewModel vm)
+        private void ValidateExpiration(AddApiKeyViewModel viewModel)
         {
-            if (string.IsNullOrEmpty(vm.ApplicationIdentifier) || vm.RedirectUrl == null)
+            switch (viewModel.Expiration)
             {
-                return null;
+                case "none":
+                case "hour":
+                case "1":
+                case "7":
+                case "30":
+                case "90":
+                case "180":
+                case "365":
+                    return;
+                case "custom":
+                    if (!DateOnly.TryParseExact(viewModel.CustomExpirationDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                            DateTimeStyles.None, out _) || viewModel.CustomExpiresAt is null)
+                        ModelState.AddModelError(nameof(viewModel.CustomExpiresAt), StringLocalizer["Select an expiration date."].Value);
+                    else if (viewModel.CustomExpiresAt <= DateTimeOffset.UtcNow)
+                        ModelState.AddModelError(nameof(viewModel.CustomExpiresAt), StringLocalizer["The expiration must be in the future."].Value);
+                    return;
+                default:
+                    ModelState.AddModelError(nameof(viewModel.Expiration), StringLocalizer["Select a valid expiration."].Value);
+                    return;
             }
-
-            //check if there is an app identifier that matches and belongs to the current user
-            var keys = await _apiKeyRepository.GetKeys(new APIKeyRepository.APIKeyQuery
-            {
-                UserId = new[] { User.GetId() }
-            });
-            foreach (var key in keys)
-            {
-                if (key.Key is null)
-                    continue;
-                var blob = key.GetBlob();
-                if (blob.ApplicationIdentifier != vm.ApplicationIdentifier || blob.ApplicationAuthority != vm.RedirectUrl.AbsoluteUri)
-                {
-                    continue;
-                }
-
-                var requestedGrouped = requestedPermissions.GroupBy(permission => permission.Policy);
-                var existingGrouped = Permission.ToPermissions(blob.Permissions).GroupBy(permission => permission.Policy);
-
-                //matched the identifier and authority, but we need to check if what the app is requesting in terms of permissions is enough
-                var fail = false;
-                foreach (var requested in requestedGrouped)
-                {
-                    var existing = existingGrouped.SingleOrDefault(grouping => requested.Key == grouping.Key);
-                    if (vm.Strict && existing == null)
-                    {
-                        fail = true;
-                        break;
-                    }
-
-                    if (existing == null)
-                    {
-                        fail = true;
-                        break;
-                    }
-
-                    if (IsStorePolicy(requested.Key))
-                    {
-                        if ((vm.SelectiveStores && !existing.Any(p => p.Scope == vm.StoreId)) ||
-                            (!vm.SelectiveStores && existing.Any(p => !string.IsNullOrEmpty(p.Scope))))
-                        {
-                            fail = true;
-                            break;
-                        }
-                    }
-                }
-
-                if (fail)
-                {
-                    continue;
-                }
-
-                //we have a key that is sufficient, redirect to a page to confirm that it's ok to provide this key to the app.
-                return key;
-            }
-
-            return null;
         }
 
         private void AdjustVMForAuthorization(AuthorizeApiKeysViewModel vm)
@@ -510,16 +441,21 @@ namespace BTCPayServer.Controllers
             return null;
         }
 
-        private async Task<APIKeyData> CreateKey(AddApiKeyViewModel viewModel, (string appIdentifier, string appAuthority) app = default)
+        private async Task<APIKeyData> CreateKey(AddApiKeyViewModel viewModel)
         {
             var key = APIKeyRepository.New();
             key.UserId = User.GetId();
             key.Label = viewModel.Label;
+            key.ExpiresAt = viewModel.Expiration switch
+            {
+                "none" => null,
+                "hour" => key.CreatedAt!.Value.AddHours(1),
+                "custom" => viewModel.CustomExpiresAt?.ToUniversalTime(),
+                _ => key.CreatedAt!.Value.AddDays(int.Parse(viewModel.Expiration, CultureInfo.InvariantCulture))
+            };
             key.SetBlob(new APIKeyBlob
             {
-                Permissions = GetPermissionsFromViewModel(viewModel).Select(p => p.ToString()).Distinct().ToArray(),
-                ApplicationAuthority = app.appAuthority,
-                ApplicationIdentifier = app.appIdentifier
+                Permissions = GetPermissionsFromViewModel(viewModel).Select(p => p.ToString()).Distinct().ToArray()
             });
             await _apiKeyRepository.CreateKey(key);
             return key;
@@ -590,6 +526,9 @@ namespace BTCPayServer.Controllers
         public class AddApiKeyViewModel
         {
             public string Label { get; set; }
+            public string Expiration { get; set; } = "none";
+            public string CustomExpirationDate { get; set; }
+            public DateTimeOffset? CustomExpiresAt { get; set; }
             public StoreData[] Stores { get; set; }
             public string Command { get; set; }
             public List<PermissionValueItem> PermissionValues { get; set; }
@@ -649,12 +588,10 @@ namespace BTCPayServer.Controllers
         public class AuthorizeApiKeysViewModel : AddApiKeyViewModel
         {
             public string ApplicationName { get; set; }
-            public string ApplicationIdentifier { get; set; }
             public Uri RedirectUrl { get; set; }
             public bool Strict { get; set; }
             public bool SelectiveStores { get; set; }
             public string Permissions { get; set; }
-            public string ApiKey { get; set; }
             public bool NeedsStorePermission { get; set; }
             public string StoreId { get; set; }
         }

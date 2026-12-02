@@ -6,7 +6,7 @@ namespace BTCPayServer.Client;
 public partial class BTCPayServerClient
 {
     public static Uri GenerateAuthorizeUri(Uri btcpayHost, string[] permissions, bool strict = true,
-        bool selectiveStores = false, (string ApplicationIdentifier, Uri Redirect) applicationDetails = default)
+        bool selectiveStores = false, Uri redirect = null)
     {
         var result = new UriBuilder(btcpayHost) { Path = "api-keys/authorize" };
         AppendPayloadToQuery(result,
@@ -15,13 +15,9 @@ public partial class BTCPayServerClient
                 {"strict", strict}, {"selectiveStores", selectiveStores}, {"permissions", permissions}
             });
 
-        if (applicationDetails.Redirect != null)
+        if (redirect != null)
         {
-            AppendPayloadToQuery(result, new KeyValuePair<string, object>("redirect", applicationDetails.Redirect));
-            if (!string.IsNullOrEmpty(applicationDetails.ApplicationIdentifier))
-            {
-                AppendPayloadToQuery(result, new KeyValuePair<string, object>("applicationIdentifier", applicationDetails.ApplicationIdentifier));
-            }
+            AppendPayloadToQuery(result, new KeyValuePair<string, object>("redirect", redirect));
         }
 
         return result.Uri;

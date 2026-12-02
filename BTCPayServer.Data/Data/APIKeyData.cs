@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel.DataAnnotations.Schema;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
@@ -8,6 +9,8 @@ namespace BTCPayServer.Data
     {
         public const string IdPrefix = "akid";
         public DateTimeOffset? CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+        [Column("expires_at", TypeName = "timestamptz")]
+        public DateTimeOffset? ExpiresAt { get; set; }
         public string Id { get; set; }
         public string Hash { get; set; }
 
@@ -44,6 +47,11 @@ namespace BTCPayServer.Data
                 .HasIndex(o => o.StoreId);
 
             builder.Entity<APIKeyData>()
+                .HasIndex(o => o.ExpiresAt)
+                .HasDatabaseName("idx_api_keys_expires_at")
+                .HasFilter("expires_at IS NOT NULL");
+
+            builder.Entity<APIKeyData>()
                 .Property(o => o.Blob2)
                 .HasColumnType("JSONB");
         }
@@ -55,8 +63,6 @@ namespace BTCPayServer.Data
     public class APIKeyBlob
     {
         public string[] Permissions { get; set; }
-        public string ApplicationIdentifier { get; set; }
-        public string ApplicationAuthority { get; set; }
 
     }
 }

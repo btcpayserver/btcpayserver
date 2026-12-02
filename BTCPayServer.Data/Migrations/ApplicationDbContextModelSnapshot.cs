@@ -40,6 +40,10 @@ namespace BTCPayServer.Migrations
                         .HasColumnName("CreatedAt")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("expires_at");
+
                     b.Property<string>("Hash")
                         .HasColumnType("text");
 
@@ -59,6 +63,10 @@ namespace BTCPayServer.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("idx_api_keys_expires_at")
+                        .HasFilter("expires_at IS NOT NULL");
 
                     b.HasIndex("StoreId");
 

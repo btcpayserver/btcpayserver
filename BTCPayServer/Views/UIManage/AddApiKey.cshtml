@@ -16,6 +16,7 @@
 
 @section PageFootContent {
     <partial name="_ValidationScriptsPartial"/>
+    <script src="~/js/api-key-expiration.js" asp-append-version="true"></script>
     <script>
         delegate('click', `form button[value*=':']`, function (e) {
             const { form, value } = e.target
@@ -43,6 +44,8 @@
                 <input asp-for="Label" class="form-control"/>
                 <span asp-validation-for="Label" class="text-danger"></span>
             </div>
+
+            <partial name="_APIKeyExpiration" model="Model"/>
 
             <h5 class="mt-4 mb-3">Permissions</h5>
             <div class="list-group mb-4">

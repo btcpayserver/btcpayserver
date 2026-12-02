@@ -25,6 +25,7 @@ using BTCPayServer.PayoutProcessors.Lightning;
 using BTCPayServer.Plugins.Wallets;
 using BTCPayServer.Plugins.PointOfSale.Controllers;
 using BTCPayServer.Services;
+using BTCPayServer.Security.Greenfield;
 using BTCPayServer.Services.Apps;
 using BTCPayServer.Services.Invoices;
 using BTCPayServer.Services.Notifications;
@@ -45,6 +46,7 @@ using Newtonsoft.Json.Linq;
 using Xunit;
 using Xunit.Sdk;
 using CreateApplicationUserRequest = BTCPayServer.Client.Models.CreateApplicationUserRequest;
+using DbPeriodicTask = BTCPayServer.HostedServices.DbPeriodicTask;
 using PayoutEvent = BTCPayServer.HostedServices.PayoutEvent;
 using PosViewType = BTCPayServer.Plugins.PointOfSale.PosViewType;
 
@@ -175,6 +177,7 @@ namespace BTCPayServer.Tests
             Assert.NotNull(apiKeyData);
             Assert.Equal(client.APIKey, apiKeyData.ApiKey);
             Assert.Single(apiKeyData.Permissions);
+            Assert.Null(apiKeyData.ExpiresAt);
 
             //a client using Basic Auth has no business here
             await AssertHttpError(401, async () => await clientBasic.GetCurrentAPIKeyInfo());
@@ -184,6 +187,181 @@ namespace BTCPayServer.Tests
             await AssertHttpError(401, async () => await client.GetCurrentAPIKeyInfo());
             //a client using Basic Auth has no business here
             await AssertHttpError(401, async () => await clientBasic.RevokeCurrentAPIKeyInfo());
+        }
+
+        [Fact(Timeout = TestTimeout)]
+        [Trait("Integration", "Integration")]
+        public async Task ApiKeyExpirationIsPersistedAndEnforced()
+        {
+            using var tester = CreateServerTester();
+            await tester.StartAsync();
+            var user = tester.NewAccount();
+            await user.GrantAccessAsync();
+            var accountClient = await user.CreateClient();
+            var expiresAt = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds());
+            var key = await accountClient.CreateAPIKey(new CreateApiKeyRequest
+            {
+                Permissions = [Permission.Create(Policies.CanViewProfile)],
+                ExpiresAt = expiresAt
+            });
+            Assert.Equal(expiresAt, key.ExpiresAt);
+            var client = user.CreateClientFromAPIKey(key.ApiKey);
+            Assert.Equal(expiresAt, (await client.GetCurrentAPIKeyInfo()).ExpiresAt);
+            Assert.Equal(user.UserId, (await client.GetCurrentUser()).Id);
+            var json = await client.SendHttpRequest<JObject>($"api/v1/api-keys/current");
+            Assert.Equal(JTokenType.Integer, json["expiresAt"].Type);
+            Assert.Equal(expiresAt.ToUnixTimeSeconds(), json["expiresAt"].Value<long>());
+
+            // Expire the persisted key without sleeping, including after it has already authenticated.
+            await using (var context = tester.PayTester.GetService<ApplicationDbContextFactory>().CreateContext())
+            {
+                var persisted = await context.ApiKeys.SingleAsync(k => k.Id == key.Id);
+                Assert.Equal(expiresAt, persisted.ExpiresAt);
+                persisted.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+                await context.SaveChangesAsync();
+            }
+            await AssertHttpError(401, () => client.GetCurrentAPIKeyInfo());
+            await AssertHttpError(401, () => client.GetCurrentUser());
+
+            // Expiration is not revocation: the owner can still explicitly revoke the key.
+            await accountClient.RevokeAPIKey(key.Id);
+        }
+
+        [Fact(Timeout = TestTimeout)]
+        [Trait("Integration", "Integration")]
+        public async Task ExpiredApiKeysAreCleanedUpAfterSevenDays()
+        {
+            using var tester = CreateServerTester(newDb: true);
+            await tester.StartAsync();
+            var user = tester.NewAccount();
+            await user.GrantAccessAsync();
+            // Keep test expirations in the future relative to the actual scheduler.
+            var now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddYears(1).ToUnixTimeSeconds());
+            DateTimeOffset?[] expirations = [now.AddDays(-8), now.AddDays(-7), now.AddDays(-1), now.AddDays(1), null];
+            var keys = expirations.Select(expiration =>
+            {
+                var key = APIKeyRepository.New();
+                key.UserId = user.UserId;
+                key.ExpiresAt = expiration;
+                return key;
+            }).ToArray();
+            var factory = tester.PayTester.GetService<ApplicationDbContextFactory>();
+            await using (var context = factory.CreateContext())
+            {
+                context.ApiKeys.AddRange(keys);
+                context.ApiKeyPermissionUsages.AddRange(keys.Select(key => new ApiKeyPermissionUsage
+                {
+                    Id = $"{key.Id}-{Policies.CanViewProfile}",
+                    ApiKeyId = key.Id,
+                    Permission = Policies.CanViewProfile,
+                    LastUsed = now.AddDays(-9),
+                    UsageCount = 1
+                }));
+                await context.SaveChangesAsync();
+            }
+
+            var periodicTask = tester.PayTester.GetService<DbPeriodicTask>();
+            periodicTask.Now = now;
+            Assert.Equal(1, await periodicTask.RunScript("Expired API Key Cleanup"));
+            Assert.Equal(0, await periodicTask.RunScript("Expired API Key Cleanup"));
+            await using (var context = factory.CreateContext())
+            {
+                Assert.False(await context.ApiKeys.AnyAsync(key => key.Id == keys[0].Id));
+                Assert.False(await context.ApiKeyPermissionUsages.AnyAsync(usage => usage.ApiKeyId == keys[0].Id));
+                var retainedIds = keys.Skip(1).Select(key => key.Id).ToArray();
+                Assert.Equal(retainedIds.Length, await context.ApiKeys.CountAsync(key => retainedIds.Contains(key.Id)));
+                Assert.Equal(retainedIds.Length, await context.ApiKeyPermissionUsages.CountAsync(usage => retainedIds.Contains(usage.ApiKeyId)));
+            }
+
+            periodicTask.Now = now.AddSeconds(1);
+            Assert.Equal(1, await periodicTask.RunScript("Expired API Key Cleanup"));
+            await using (var context = factory.CreateContext())
+            {
+                Assert.False(await context.ApiKeys.AnyAsync(key => key.Id == keys[1].Id));
+                Assert.False(await context.ApiKeyPermissionUsages.AnyAsync(usage => usage.ApiKeyId == keys[1].Id));
+            }
+        }
+
+        [Fact(Timeout = TestTimeout)]
+        [Trait("Integration", "Integration")]
+        public async Task ApiKeyExpirationCanExceed32BitUnixTime()
+        {
+            using var tester = CreateServerTester();
+            await tester.StartAsync();
+            var user = tester.NewAccount();
+            await user.GrantAccessAsync(isAdmin: true);
+            var accountClient = await user.CreateClient();
+            var expiresAt = DateTimeOffset.FromUnixTimeSeconds((long)uint.MaxValue + 1);
+            var request = new CreateApiKeyRequest
+            {
+                Permissions = [Permission.Create(Policies.CanViewProfile)],
+                ExpiresAt = expiresAt
+            };
+            var key = await accountClient.CreateAPIKey(request);
+            Assert.Equal(expiresAt, key.ExpiresAt);
+            var client = user.CreateClientFromAPIKey(key.ApiKey);
+            Assert.Equal(expiresAt, (await client.GetCurrentAPIKeyInfo()).ExpiresAt);
+            var adminCreatedKey = await accountClient.CreateAPIKey(user.UserId, request);
+            Assert.Equal(expiresAt, adminCreatedKey.ExpiresAt);
+        }
+
+        [Fact(Timeout = TestTimeout)]
+        [Trait("Integration", "Integration")]
+        public async Task ApiKeyExpirationMustBeInTheFuture()
+        {
+            using var tester = CreateServerTester();
+            await tester.StartAsync();
+            var user = tester.NewAccount();
+            await user.GrantAccessAsync(isAdmin: true);
+            var client = await user.CreateClient();
+            foreach (var expiresAt in new[] { DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow })
+            {
+                var request = new CreateApiKeyRequest { ExpiresAt = expiresAt };
+                await AssertEx.AssertValidationError(["ExpiresAt"], () => client.CreateAPIKey(request));
+                await AssertEx.AssertValidationError(["ExpiresAt"], () => client.CreateAPIKey(user.UserId, request));
+            }
+        }
+
+        [Fact(Timeout = TestTimeout)]
+        [Trait("Integration", "Integration")]
+        public async Task ExpiringApiKeyCanCreateLongerLivedAndPermanentKeys()
+        {
+            using var tester = CreateServerTester();
+            await tester.StartAsync();
+            var user = tester.NewAccount();
+            await user.GrantAccessAsync();
+            var accountClient = await user.CreateClient();
+            var creatorKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest
+            {
+                Permissions = [Permission.Create(Policies.Unrestricted)],
+                ExpiresAt = DateTimeOffset.UtcNow.AddDays(1)
+            });
+            var creatorClient = user.CreateClientFromAPIKey(creatorKey.ApiKey);
+            var longerExpiration = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddDays(30).ToUnixTimeSeconds());
+            var longerLivedKey = await creatorClient.CreateAPIKey(new CreateApiKeyRequest
+            {
+                Permissions = [Permission.Create(Policies.CanViewProfile)],
+                ExpiresAt = longerExpiration
+            });
+            var permanentKey = await creatorClient.CreateAPIKey(new CreateApiKeyRequest
+            {
+                Permissions = [Permission.Create(Policies.CanViewProfile)]
+            });
+            Assert.Equal(longerExpiration, longerLivedKey.ExpiresAt);
+            Assert.Null(permanentKey.ExpiresAt);
+
+            await using (var context = tester.PayTester.GetService<ApplicationDbContextFactory>().CreateContext())
+            {
+                var creator = await context.ApiKeys.SingleAsync(k => k.Id == creatorKey.Id);
+                creator.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+                await context.SaveChangesAsync();
+            }
+            await AssertHttpError(401, () => creatorClient.CreateAPIKey(new CreateApiKeyRequest()));
+            var longerLivedClient = user.CreateClientFromAPIKey(longerLivedKey.ApiKey);
+            var permanentClient = user.CreateClientFromAPIKey(permanentKey.ApiKey);
+            Assert.Equal(longerExpiration, (await longerLivedClient.GetCurrentAPIKeyInfo()).ExpiresAt);
+            Assert.Null((await permanentClient.GetCurrentAPIKeyInfo()).ExpiresAt);
+            Assert.Equal(user.UserId, (await permanentClient.GetCurrentUser()).Id);
         }
 
         [Fact(Timeout = TestTimeout)]

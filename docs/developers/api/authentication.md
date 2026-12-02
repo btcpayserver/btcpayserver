@@ -14,7 +14,15 @@ The API reference shows the permission required by each operation. A store permi
 
 Request the narrowest useful permissions. Omitting permissions when creating a key can produce unrestricted access, so do not rely on an empty list to mean no access.
 
-Users can create keys under **Account > Manage account > API keys**. A user can also call the create API key endpoint using Basic authentication or an unrestricted key. Server administrators can create a key for another user through the administrator endpoint. Consult the target instance's `/docs` for the exact operations and request models.
+A user can call the create API key endpoint using Basic authentication or an unrestricted key. Server administrators can create a key for another user through the administrator endpoint. Consult the target instance's `/docs` for the exact operations and request models.
+
+Keys can have an optional, fixed expiration. In the API, set `expiresAt` to a future
+Unix timestamp in seconds; omit it or use `null` for no expiration. Requests
+authenticated with an expired key receive HTTP 401. To change an expiration,
+create a new key. Keys expired for more than seven days are automatically deleted.
+
+Expiration applies only to the credential itself: a key permitted to create keys
+may create one that outlives it.
 
 ## Basic authentication
 
@@ -24,7 +32,7 @@ Basic authentication is rate limited and intended mainly to bootstrap an API key
 
 ## Interactive authorization
 
-An integration needs an API key belonging to a BTCPay Server user before it can act on that user's behalf, but it should not ask the user to copy a key or disclose account credentials. Interactive authorization solves this by letting the integration request only the permissions it needs and redirect the user to their own BTCPay Server instance to review and approve the request. After approval, BTCPay Server creates or reuses a suitable API key and sends the user back to the integration's callback with the key and its granted permissions in a form POST.
+An integration needs an API key belonging to a BTCPay Server user before it can act on that user's behalf, but it should not ask the user to copy a key or disclose account credentials. Interactive authorization solves this by letting the integration request only the permissions it needs and redirect the user to their own BTCPay Server instance to review and approve the request. After approval, BTCPay Server creates a new API key with the user's chosen expiration and sends the user back to the integration's callback with the key and its granted permissions in a form POST. Previous keys are not reused or revoked.
 
 Third-party applications should redirect the user to `/api-keys/authorize` on the user's own instance. The application can prefill:
 
@@ -33,12 +41,11 @@ Third-party applications should redirect the user to `/api-keys/authorize` on th
 - `selectiveStores=true`, allowing the user to scope store permissions.
 - `strict=true`, preventing changes to the requested permission list.
 - `redirect`, an HTTPS callback that receives a form POST containing `apiKey`, `userId`, and repeated `permissions[]` fields.
-- `applicationIdentifier`, used with `redirect` to recognize a prior authorization for the same application, redirect host, and permissions.
 
 Example:
 
 ```text
-https://your-btcpay.example/api-keys/authorize?applicationName=ExampleApp&permissions=btcpay.store.cancreateinvoice&permissions=btcpay.store.canviewinvoices&selectiveStores=true&strict=true&redirect=https%3A%2F%2Fapp.example%2Fbtcpay%2Fcallback&applicationIdentifier=example-app
+https://your-btcpay.example/api-keys/authorize?applicationName=ExampleApp&permissions=btcpay.store.cancreateinvoice&permissions=btcpay.store.canviewinvoices&selectiveStores=true&strict=true&redirect=https%3A%2F%2Fapp.example%2Fbtcpay%2Fcallback
 ```
 
 Build this URL with a URL encoder. Validate that the user-provided instance URL is HTTPS, include unguessable state in the callback URL and bind it to the initiating session, and verify the returned permissions and store scope before saving the key. Never send the key onward in a query string or log it.

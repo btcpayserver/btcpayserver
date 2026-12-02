@@ -56,7 +56,8 @@ namespace BTCPayServer.Controllers
         IStringLocalizer stringLocalizer,
         ViewLocalizer viewLocalizer,
         UserService userService,
-        Logs logs)
+        Logs logs,
+        BTCPayServerSecurityStampValidator.SecurityStampInvalidator securityStampInvalidator)
         : Controller
     {
         readonly ILogger _logger = logs.PayServer;
@@ -751,6 +752,7 @@ namespace BTCPayServer.Controllers
             var result = await userManager.ResetPasswordAsync(user!, model.Code, model.Password);
             if (result.Succeeded)
             {
+                securityStampInvalidator.Invalidate(user.Id);
                 TempData.SetStatusMessageModel(new StatusMessageModel
                 {
                     Severity = StatusMessageModel.StatusSeverity.Success,

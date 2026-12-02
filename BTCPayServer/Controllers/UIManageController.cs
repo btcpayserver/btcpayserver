@@ -39,6 +39,7 @@ namespace BTCPayServer.Controllers
         private readonly CallbackGenerator _callbackGenerator;
         private readonly IHtmlHelper Html;
         private readonly UserService _userService;
+        private readonly BTCPayServerSecurityStampValidator.SecurityStampInvalidator _securityStampInvalidator;
         private readonly UriResolver _uriResolver;
         private readonly FileService _fileService;
         private readonly EventAggregator _eventAggregator;
@@ -65,7 +66,8 @@ namespace BTCPayServer.Controllers
           IHtmlHelper htmlHelper,
           EventAggregator eventAggregator,
           PermissionService permissionService,
-          LocalizerService localizer)
+          LocalizerService localizer,
+          BTCPayServerSecurityStampValidator.SecurityStampInvalidator securityStampInvalidator)
         {
             _userManager = userManager;
             _signInManager = signInManager;
@@ -79,6 +81,7 @@ namespace BTCPayServer.Controllers
             Html = htmlHelper;
             _eventAggregator = eventAggregator;
             _userService = userService;
+            _securityStampInvalidator = securityStampInvalidator;
             _uriResolver = uriResolver;
             _fileService = fileService;
             _localizer = localizer;
@@ -308,6 +311,7 @@ namespace BTCPayServer.Controllers
                 return View(model);
             }
 
+            _securityStampInvalidator.Invalidate(user.Id);
             await _signInManager.SignInAsync(user, isPersistent: false);
             _logger.LogInformation("User changed their password successfully");
             TempData[WellKnownTempData.SuccessMessage] = StringLocalizer["Your password has been changed."].Value;

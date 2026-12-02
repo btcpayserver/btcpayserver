@@ -33,12 +33,17 @@ public class BTCPayServerSecurityStampValidator : SecurityStampValidator<Applica
     {
         ConcurrentDictionary<string, DateTimeOffset> _InvalidatedStamps = new ConcurrentDictionary<string, DateTimeOffset>();
         public bool HasAny => !_InvalidatedStamps.IsEmpty;
+        public event Action<string>? Invalidated;
 
         /// <summary>
-        /// Forces the logged-in user's cookie claims, such as roles, to be refreshed immediately.
+        /// Forces cookie revalidation and disconnects the user's active Blazor connections.
         /// </summary>
         /// <param name="user"></param>
-        public void Invalidate(string user) => _InvalidatedStamps.AddOrUpdate(user, _ => DateTimeOffset.UtcNow, (_, _) => DateTimeOffset.UtcNow);
+        public void Invalidate(string user)
+        {
+            _InvalidatedStamps.AddOrUpdate(user, _ => DateTimeOffset.UtcNow, (_, _) => DateTimeOffset.UtcNow);
+            Invalidated?.Invoke(user);
+        }
 
         public void Cleanup(TimeSpan validationInterval)
         {

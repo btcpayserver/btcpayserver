@@ -44,6 +44,56 @@ namespace BTCPayServer.Tests
         }
 
         [Fact]
+        public async Task CanUpdateWalletObjectCommentsAtomically()
+        {
+            var tester = CreateDBTester();
+            await tester.MigrateUntil();
+            var walletRepo = tester.GetWalletRepository();
+            var walletId = new WalletId(new string('a', 32), "BTC");
+            var ids = new[]
+            {
+                new WalletObjectId(walletId, WalletObjectData.Types.Tx, "abc"),
+                new WalletObjectId(walletId, WalletObjectData.Types.Tx, "ABC")
+            };
+            await walletRepo.SetWalletObjectComment(ids, "initial comment");
+            foreach (var id in ids)
+                await walletRepo.AddOrUpdateWalletObjectData(id,
+                    new WalletRepository.UpdateOperation.MergeObject(new JObject { ["other"] = "preserved" }));
+
+            await using var ctx = tester.CreateContext();
+            var conn = ctx.Database.GetDbConnection();
+            await conn.ExecuteAsync("""
+                CREATE FUNCTION fail_wallet_comment_update() RETURNS trigger AS $$
+                BEGIN
+                    IF NEW."Id" = 'abc' AND NEW."Data"->>'comment' = 'rejected comment' THEN
+                        RAISE EXCEPTION 'comment update refused';
+                    END IF;
+                    RETURN NEW;
+                END; $$ LANGUAGE plpgsql;
+                CREATE TRIGGER fail_wallet_comment_update BEFORE UPDATE ON "WalletObjects"
+                FOR EACH ROW EXECUTE FUNCTION fail_wallet_comment_update();
+                """);
+            await Assert.ThrowsAnyAsync<Exception>(() => walletRepo.SetWalletObjectComment(ids, "rejected comment"));
+            foreach (var id in ids)
+                Assert.Equal("initial comment", JsonParser.ParseObject((await walletRepo.GetWalletObject(id)).Data)["comment"].Value<string>());
+
+            await Task.WhenAll(Enumerable.Range(0, 10).Select(i => walletRepo.SetWalletObjectComment(
+                i % 2 == 0 ? ids : ids.Reverse().ToArray(), $"comment {i}")));
+            var comments = await walletRepo.GetWalletTransactionsInfo(walletId, ids.Select(id => id.Id).ToArray());
+            Assert.Equal(2, comments.Count);
+            Assert.StartsWith("comment ", comments[ids[0].Id].Comment);
+            Assert.Equal(comments[ids[0].Id].Comment, comments[ids[1].Id].Comment);
+
+            await walletRepo.SetWalletObjectComment(ids, string.Empty);
+            foreach (var id in ids)
+            {
+                var data = JsonParser.ParseObject((await walletRepo.GetWalletObject(id)).Data);
+                Assert.Null(data["comment"]);
+                Assert.Equal("preserved", data["other"].Value<string>());
+            }
+        }
+
+        [Fact]
         public async Task MarkInvoiceStatusReportsFailures()
         {
             var tester = CreateDBTester();

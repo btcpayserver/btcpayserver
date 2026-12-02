@@ -279,38 +279,49 @@ namespace BTCPayServer.Controllers.Greenfield
                 return this.CreateAPIError(404, "transaction-not-found", "The transaction was not found.");
             }
 
-            transactionId = transactionHash.ToString();
+            var canonicalTransactionId = transactionHash.ToString();
             var walletId = new WalletId(storeId, network.CryptoCode);
-            var txObjectId = new WalletObjectId(walletId, WalletObjectData.Types.Tx, transactionId);
+            var txObjectIds = new List<WalletObjectId>
+            {
+                new(walletId, WalletObjectData.Types.Tx, canonicalTransactionId)
+            };
+            if (transactionId != canonicalTransactionId)
+            {
+                var requestedObjectId = new WalletObjectId(walletId, WalletObjectData.Types.Tx, transactionId);
+                // Keep existing exact-ID metadata in sync with explicitly supplied fields without creating new aliases.
+                if (await walletRepository.GetWalletObject(requestedObjectId, includeNeighbours: false) is not null)
+                    txObjectIds.Add(requestedObjectId);
+            }
 
             if (request.Comment != null)
             {
-                await walletRepository.SetWalletObjectComment(txObjectId, request.Comment);
+                await walletRepository.SetWalletObjectComment(txObjectIds.ToArray(), request.Comment);
             }
 
             if (request.Labels != null)
             {
-                await walletRepository.AddWalletObjectLabels(txObjectId, request.Labels.ToArray());
+                var labels = request.Labels.ToArray();
+                await walletRepository.AddWalletObjectLabels(txObjectIds.Select(id => (id, labels)).ToArray());
             }
 
-            var walletTransactionsInfo =
-                (await walletRepository.GetWalletTransactionsInfo(walletId, new[] { transactionId }))
-                .Values
-                .FirstOrDefault();
+            var walletTransactionsInfo = await walletRepository.GetWalletTransactionsInfo(walletId,
+                txObjectIds.Select(id => id.Id).ToArray());
+            if (!walletTransactionsInfo.TryGetValue(transactionId, out var transactionInfo))
+                walletTransactionsInfo.TryGetValue(canonicalTransactionId, out transactionInfo);
 
             if (tx is null)
             {
                 return Ok(new OnChainWalletTransactionData
                 {
                     TransactionHash = transactionHash,
-                    Comment = walletTransactionsInfo?.Comment ?? string.Empty,
+                    Comment = transactionInfo?.Comment ?? string.Empty,
 #pragma warning disable CS0612 // Type or member is obsolete
-                    Labels = walletTransactionsInfo?.LegacyLabels ?? new Dictionary<string, LabelData>()
+                    Labels = transactionInfo?.LegacyLabels ?? new Dictionary<string, LabelData>()
 #pragma warning restore CS0612 // Type or member is obsolete
                 });
             }
 
-            return Ok(ToModel(walletTransactionsInfo, tx, wallet));
+            return Ok(ToModel(transactionInfo, tx, wallet));
         }
 
         [Authorize(Policy = WalletPolicies.CanViewWallet, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]

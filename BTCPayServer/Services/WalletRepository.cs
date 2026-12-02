@@ -594,6 +594,43 @@ namespace BTCPayServer.Services
                 await AddOrUpdateWalletObjectData(id, new UpdateOperation.RemoveProperty("comment"));
         }
 
+        public async Task SetWalletObjectComment(WalletObjectId[] ids, string comment)
+        {
+            ArgumentNullException.ThrowIfNull(ids);
+            ArgumentNullException.ThrowIfNull(comment);
+            ids = ids.Distinct().ToArray();
+            if (ids.Length == 0)
+                return;
+            if (ids.Length == 1)
+            {
+                await SetWalletObjectComment(ids[0], comment);
+                return;
+            }
+
+            var removeComment = string.IsNullOrEmpty(comment);
+            await using var ctx = _ContextFactory.CreateContext();
+            var connection = ctx.Database.GetDbConnection();
+            // One statement keeps aliases consistent, with a stable row order for concurrent updates.
+            await connection.ExecuteAsync("""
+                                          INSERT INTO "WalletObjects" ("WalletId", "Type", "Id", "Data")
+                                          SELECT wallet_id, object_type, object_id, @Data::JSONB
+                                          FROM unnest(@WalletIds, @Types, @Ids) AS objects(wallet_id, object_type, object_id)
+                                          ORDER BY wallet_id COLLATE "C", object_type COLLATE "C", object_id COLLATE "C"
+                                          ON CONFLICT ("WalletId", "Type", "Id")
+                                          DO UPDATE SET "Data" = CASE WHEN @RemoveComment
+                                              THEN COALESCE("WalletObjects"."Data", '{}'::JSONB) - 'comment'
+                                              ELSE COALESCE("WalletObjects"."Data", '{}'::JSONB) || EXCLUDED."Data"
+                                          END
+                                          """, new
+            {
+                WalletIds = ids.Select(id => id.WalletId.ToString()).ToArray(),
+                Types = ids.Select(id => id.Type).ToArray(),
+                Ids = ids.Select(id => id.Id).ToArray(),
+                Data = removeComment ? null : new JObject { ["comment"] = comment.Trim().Truncate(MaxCommentSize) }.ToString(),
+                RemoveComment = removeComment
+            });
+        }
+
 
         public static (WalletObjectData ObjectData, WalletObjectId Id) CreateLabel(WalletObjectId obj)
             => CreateLabel(obj.WalletId, obj.Type);

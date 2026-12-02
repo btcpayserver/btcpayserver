@@ -3501,6 +3501,42 @@ namespace BTCPayServer.Tests
                 Assert.Equal("lowercase comment", canonicalTransaction.Comment);
                 Assert.DoesNotContain(legacyLabel.Id, canonicalTransaction.Labels);
 
+                patchedTransaction = await client.PatchOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, legacyId,
+                    new PatchOnChainTransactionRequest());
+                Assert.Equal(legacyTransaction.Comment, patchedTransaction.Comment);
+                Assert.True(JObject.DeepEquals(JObject.FromObject(legacyTransaction.Labels), JObject.FromObject(patchedTransaction.Labels)));
+
+                patchedTransaction = await client.PatchOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, legacyId,
+                    new PatchOnChainTransactionRequest { Labels = ["updated legacy label"] });
+                Assert.Equal("legacy comment", patchedTransaction.Comment);
+                Assert.Contains(legacyLabel.Id, patchedTransaction.Labels);
+                Assert.Contains("updated legacy label", patchedTransaction.Labels);
+                legacyTransaction = await client.GetOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, legacyId);
+                Assert.Equal(patchedTransaction.Comment, legacyTransaction.Comment);
+                Assert.True(JObject.DeepEquals(JObject.FromObject(patchedTransaction.Labels), JObject.FromObject(legacyTransaction.Labels)));
+
+                patchedTransaction = await client.PatchOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, legacyId,
+                    new PatchOnChainTransactionRequest { Comment = "updated legacy comment" });
+                legacyTransaction = await client.GetOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, legacyId);
+                Assert.Equal("updated legacy comment", patchedTransaction.Comment);
+                Assert.Equal(patchedTransaction.Comment, legacyTransaction.Comment);
+                Assert.Contains(legacyLabel.Id, patchedTransaction.Labels);
+                Assert.Contains("updated legacy label", legacyTransaction.Labels);
+                var updatedHistoryTransaction = Assert.Single(
+                    await client.ShowOnChainWalletTransactions(walletId.StoreId, walletId.CryptoCode),
+                    item => item.TransactionHash == txdata.TransactionHash);
+                Assert.Equal(patchedTransaction.Comment, updatedHistoryTransaction.Comment);
+                Assert.Contains("updated legacy label", updatedHistoryTransaction.Labels);
+
+                patchedTransaction = await client.PatchOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, legacyId,
+                    new PatchOnChainTransactionRequest { Comment = string.Empty });
+                Assert.Equal(string.Empty, patchedTransaction.Comment);
+                foreach (var lookupId in new[] { legacyId, transactionId })
+                    Assert.Equal(string.Empty, (await client.GetOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, lookupId)).Comment);
+
+                await client.PatchOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, transactionId,
+                    new PatchOnChainTransactionRequest { Comment = "lowercase comment" });
+
                 // An exact object with no comment must not inherit a comment from another object.
                 await client.AddOrUpdateOnChainWalletObject(walletId.StoreId, walletId.CryptoCode,
                     new AddOnChainWalletObjectRequest(legacyObjectId.Type, legacyObjectId.Id));
@@ -3508,12 +3544,17 @@ namespace BTCPayServer.Tests
                 Assert.Equal(string.Empty, legacyTransaction.Comment);
                 Assert.Contains(legacyLabel.Id, legacyTransaction.Labels);
 
+                await client.PatchOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, legacyId,
+                    new PatchOnChainTransactionRequest { Comment = "restored comment" });
+                Assert.Equal("restored comment", (await client.GetOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, legacyId)).Comment);
                 await client.RemoveOnChainWalletObject(walletId.StoreId, walletId.CryptoCode, legacyObjectId);
                 Assert.Null(await client.GetOnChainWalletObject(walletId.StoreId, walletId.CryptoCode, legacyObjectId));
                 var fallbackTransaction = await client.GetOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, legacyId);
-                Assert.Equal("lowercase comment", fallbackTransaction.Comment);
+                Assert.Equal("restored comment", fallbackTransaction.Comment);
                 Assert.Contains("test label", fallbackTransaction.Labels);
                 Assert.DoesNotContain(legacyLabel.Id, fallbackTransaction.Labels);
+                await client.PatchOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, transactionId,
+                    new PatchOnChainTransactionRequest { Comment = "lowercase comment" });
             }
 
             await client.PatchOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode,
@@ -3524,6 +3565,26 @@ namespace BTCPayServer.Tests
             Assert.Equal("updated pending transaction", forcedTransaction.Comment);
             Assert.Contains("pending", forcedTransaction.Labels);
             Assert.Contains("uppercase pending", forcedTransaction.Labels);
+            var unknownUppercaseId = unknownTransactionHash.ToString().ToUpperInvariant();
+            await client.AddOrUpdateOnChainWalletObject(walletId.StoreId, walletId.CryptoCode,
+                new AddOnChainWalletObjectRequest(WalletObjectData.Types.Tx, unknownUppercaseId)
+                {
+                    Data = new JObject { ["comment"] = "legacy pending comment" }
+                });
+            forcedTransaction = await client.PatchOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode,
+                unknownUppercaseId, new PatchOnChainTransactionRequest(), true);
+            Assert.Equal("legacy pending comment", forcedTransaction.Comment);
+            forcedTransaction = await client.PatchOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode,
+                unknownUppercaseId, new PatchOnChainTransactionRequest { Comment = "updated legacy pending comment", Labels = ["legacy pending"] }, true);
+            Assert.Equal("updated legacy pending comment", forcedTransaction.Comment);
+            Assert.Contains("legacy pending", forcedTransaction.Labels);
+            foreach (var lookupId in new[] { unknownUppercaseId, unknownTransactionHash.ToString() })
+            {
+                var pendingObject = await client.GetOnChainWalletObject(walletId.StoreId, walletId.CryptoCode,
+                    new OnChainWalletObjectId(WalletObjectData.Types.Tx, lookupId));
+                Assert.Equal(forcedTransaction.Comment, pendingObject.Data["comment"].Value<string>());
+                Assert.Contains(pendingObject.Links, link => link.Type == WalletObjectData.Types.Label && link.Id == "legacy pending");
+            }
             await AssertEx.AssertApiError("transaction-not-found", () =>
                 client.GetOnChainWalletTransaction(walletId.StoreId, walletId.CryptoCode, unknownTransactionHash.ToString()));
 #pragma warning restore CS0612 // Type or member is obsolete

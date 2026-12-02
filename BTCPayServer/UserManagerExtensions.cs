@@ -33,7 +33,8 @@ namespace BTCPayServer
                 return false;
             if (await userManager.CheckPasswordAsync(user, password))
             {
-                return (await userManager.ResetAccessFailedCountAsync(user)).Succeeded;
+                // Verifying a password for an account change is not a completed 2FA sign-in.
+                return true;
             }
             await userManager.AccessFailedAsync(user);
             return false;

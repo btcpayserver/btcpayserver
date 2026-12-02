@@ -58,6 +58,8 @@ public class LabelService
                 continue;
             if (!transactionInfo.LabelColors.TryGetValue(tag.Type, out var color))
                 continue;
+            if (color is not { Length: 7 } || !ColorPalette.IsValid(color))
+                color = ColorPalette.Default.DeterministicColor(tag.Type);
             var model = new TransactionTagModel
             {
                 Text = tag.Type,
@@ -161,12 +163,17 @@ public class LabelService
             }
         }
         foreach (var label in transactionInfo.LabelColors)
+        {
+            var color = label.Value;
+            if (color is not { Length: 7 } || !ColorPalette.IsValid(color))
+                color = ColorPalette.Default.DeterministicColor(label.Key);
             models.TryAdd(label.Key, new TransactionTagModel
             {
                 Text = label.Key,
-                Color = label.Value,
-                TextColor = ColorPalette.Default.TextColor(label.Value)
+                Color = color,
+                TextColor = ColorPalette.Default.TextColor(color)
             });
+        }
         return models.Values.OrderBy(v => v.Text);
     }
 }

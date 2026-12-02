@@ -215,6 +215,12 @@ namespace BTCPayServer.Controllers.Greenfield
                     "Expiration time must be at least 30 seconds", this);
             }
 
+            if (request.Checkout.Monitoring < TimeSpan.Zero)
+            {
+                request.AddModelError(invoiceRequest => invoiceRequest.Checkout.Monitoring,
+                    "Monitoring time must be 0 or more", this);
+            }
+
             if (request.Checkout.PaymentTolerance != null &&
                 (request.Checkout.PaymentTolerance < 0 || request.Checkout.PaymentTolerance > 100))
             {

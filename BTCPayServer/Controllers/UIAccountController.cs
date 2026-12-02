@@ -711,6 +711,8 @@ namespace BTCPayServer.Controllers
             }
 
             var user = string.IsNullOrEmpty(userId) ? null : await userManager.FindByIdAsync(userId);
+            if (user != null && !await IsValidPasswordResetCode(user, code))
+                user = null;
             var hasPassword = user != null && await userManager.HasPasswordAsync(user);
             if (!string.IsNullOrEmpty(userId))
             {
@@ -737,8 +739,11 @@ namespace BTCPayServer.Controllers
             }
 
             var user = await userManager.FindByEmailAsync(model.Email);
-            if (user is null)
-                return RedirectToAction(nameof(Login));
+            if (user is null || !await IsValidPasswordResetCode(user, model.Code))
+            {
+                AddErrors(IdentityResult.Failed(userManager.ErrorDescriber.InvalidToken()));
+                return View(model);
+            }
             var hasPassword = await userManager.HasPasswordAsync(user);
             var needsInitialPassword = !await userManager.HasPasswordAsync(user);
             // Let unapproved users set a password. Otherwise, don't reveal that the user does not exist.
@@ -836,6 +841,11 @@ namespace BTCPayServer.Controllers
         }
 
         #region Helpers
+
+        private Task<bool> IsValidPasswordResetCode(ApplicationUser user, string code)
+            => string.IsNullOrEmpty(code) ? Task.FromResult(false) :
+                userManager.VerifyUserTokenAsync(user, userManager.Options.Tokens.PasswordResetTokenProvider,
+                    UserManager<ApplicationUser>.ResetPasswordTokenPurpose, code);
 
         private void AddErrors(IdentityResult result)
         {

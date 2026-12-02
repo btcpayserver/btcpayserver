@@ -128,16 +128,16 @@ namespace BTCPayServer.Services.PaymentRequests
                 });
             }
         }
-        public async Task<PaymentRequestData[]> GetExpirablePaymentRequests(CancellationToken cancellationToken = default)
+        public async Task<(string Id, DateTimeOffset Expiry)[]> GetExpirablePaymentRequests(CancellationToken cancellationToken = default)
         {
             using var context = _ContextFactory.CreateContext();
-            var queryable = context.PaymentRequests.Include(data => data.StoreData).AsQueryable();
-            queryable =
-                queryable
+            var expirable = await context.PaymentRequests
                 .Where(data =>
                 (data.Status == Client.Models.PaymentRequestStatus.Pending || data.Status == Client.Models.PaymentRequestStatus.Processing) &&
-                data.Expiry != null);
-            return await queryable.ToArrayAsync(cancellationToken);
+                data.Expiry != null)
+                .Select(data => new { data.Id, Expiry = data.Expiry.Value })
+                .ToArrayAsync(cancellationToken);
+            return expirable.Select(data => (data.Id, data.Expiry)).ToArray();
         }
         public async Task<PaymentRequestData[]> FindPaymentRequests(PaymentRequestQuery query, CancellationToken cancellationToken = default)
         {

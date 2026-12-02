@@ -168,9 +168,9 @@ namespace BTCPayServer.PaymentRequest
         {
             if (evt is Starting)
             {
-                foreach (var req in await _PaymentRequestRepository.GetExpirablePaymentRequests(cancellationToken))
+                foreach (var (id, expiry) in await _PaymentRequestRepository.GetExpirablePaymentRequests(cancellationToken))
                 {
-                    UpdateOnExpire(req);
+                    UpdateOnExpire(id, expiry);
                 }
             }
             else if (evt is InvoiceEvent invoiceEvent)
@@ -210,23 +210,18 @@ namespace BTCPayServer.PaymentRequest
                 await _PaymentRequestService.UpdatePaymentRequestStateIfNeeded(updated.Data.Id);
                 await InfoUpdated(updated.Data.Id);
 
-                UpdateOnExpire(updated.Data);
+                if (updated.Data is { Expirable: true, Expiry: { } expiry })
+                    UpdateOnExpire(updated.Data.Id, expiry);
             }
         }
 
-        private void UpdateOnExpire(Data.PaymentRequestData data)
+        private void UpdateOnExpire(string paymentRequestId, DateTimeOffset expiry)
         {
-            if (data is 
-                {
-                    Expirable: true,
-                    Expiry: { } e
-                })
+            // The scheduler must not retain the entity and its potentially large description.
+            _delayedTaskScheduler.Schedule($"PAYREQ_{paymentRequestId}", expiry, async () =>
             {
-                _delayedTaskScheduler.Schedule($"PAYREQ_{data.Id}", e, async () =>
-                {
-                    await _PaymentRequestService.UpdatePaymentRequestStateIfNeeded(data.Id);
-                });
-            }
+                await _PaymentRequestService.UpdatePaymentRequestStateIfNeeded(paymentRequestId);
+            });
         }
 
         private async Task InfoUpdated(string paymentRequestId)

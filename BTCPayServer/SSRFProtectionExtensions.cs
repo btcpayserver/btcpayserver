@@ -19,6 +19,8 @@ public static class SSRFProtectionExtensions
     => builder.ConfigurePrimaryHttpMessageHandler((h, sp) =>
     {
         var handler = (SocketsHttpHandler)h;
+        // Named clients share their handler across stores, not their cookies.
+        handler.UseCookies = false;
         var opt = sp.GetRequiredService<BTCPayServerOptions>();
         if (!opt.DisableSSRFProtection)
         {

@@ -92,8 +92,9 @@ namespace BTCPayServer.HostedServices
             var hasPayment = invoice.GetPayments(true).Any();
             if (invoice.Status == InvoiceStatus.New || invoice.Status == InvoiceStatus.Expired)
             {
+                var topUpPayment = invoice.GetPayments(true).FirstOrDefault(p => p.InvoicePaidAmount.Net > 0.0m);
                 var isPaid = invoice.IsUnsetTopUp() ?
-                    hasPayment :
+                    topUpPayment is not null :
                     !invoice.IsUnderPaid;
                 if (isPaid)
                 {
@@ -104,9 +105,7 @@ namespace BTCPayServer.HostedServices
                         if (invoice.IsUnsetTopUp())
                         {
                             invoice.ExceptionStatus = InvoiceExceptionStatus.None;
-                            // We know there is at least one payment because hasPayment is true
-                            var payment = invoice.GetPayments(true).First();
-                            invoice.Price = payment.InvoicePaidAmount.Net;
+                            invoice.Price = topUpPayment.InvoicePaidAmount.Net;
                             invoice.UpdateTotals();
                             context.PriceUpdated();
                         }

@@ -1096,7 +1096,7 @@ namespace BTCPayServer.Services.Invoices
             {
                 Currency = Currency,
                 Gross = Value,
-                Net = Value - PaymentMethodFee
+                Net = Math.Max(0.0m, Value - PaymentMethodFee)
             };
             InvoicePaidAmount = new Amounts()
             {

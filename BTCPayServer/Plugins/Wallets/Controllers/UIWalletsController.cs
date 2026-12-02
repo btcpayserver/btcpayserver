@@ -1203,6 +1203,9 @@ namespace BTCPayServer.Controllers
 
             if (required is not null && !(await authorizationService.AuthorizeAsync(User, walletId.StoreId, required)).Succeeded)
                 return Forbid();
+            // Scheduling creates pre-approved payouts.
+            if (command == "schedule" && !(await authorizationService.AuthorizeAsync(User, walletId.StoreId, Policies.CanCreatePullPayments)).Succeeded)
+                return Forbid();
             var store = await Repository.FindStore(walletId.StoreId);
             if (store == null)
                 return NotFound();

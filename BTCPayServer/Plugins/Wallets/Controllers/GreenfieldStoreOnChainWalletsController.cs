@@ -240,13 +240,17 @@ namespace BTCPayServer.Controllers.Greenfield
                 return this.CreateAPIError(404, "transaction-not-found", "The transaction was not found.");
             }
 
-            transactionId = transactionHash.ToString();
+            var canonicalTransactionId = transactionHash.ToString();
             var walletId = new WalletId(storeId, network.CryptoCode);
-            var walletTransactionsInfoAsync =
-                (await walletRepository.GetWalletTransactionsInfo(walletId, new[] { transactionId })).Values
-                .FirstOrDefault();
+            var transactionIds = transactionId == canonicalTransactionId
+                ? new[] { transactionId }
+                : new[] { transactionId, canonicalTransactionId };
+            var walletTransactionsInfo = await walletRepository.GetWalletTransactionsInfo(walletId, transactionIds);
+            // Preserve existing exact-ID metadata, including objects created through the generic wallet API.
+            if (!walletTransactionsInfo.TryGetValue(transactionId, out var transactionInfo))
+                walletTransactionsInfo.TryGetValue(canonicalTransactionId, out transactionInfo);
 
-            return Ok(ToModel(walletTransactionsInfoAsync, tx, wallet));
+            return Ok(ToModel(transactionInfo, tx, wallet));
         }
 
         [Authorize(Policy = WalletPolicies.CanManageWalletTransactions, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]

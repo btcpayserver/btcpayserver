@@ -26,6 +26,21 @@ public class Form
     // Groups of fields in the form
     public List<Field> Fields { get; set; } = new();
 
+    private Dictionary<string, Field> _fieldIndex;
+
+    // Reuse lookups while processing a form. Values may change within the scope, but field names and structure must not.
+    public IDisposable UseFieldIndex()
+    {
+        var previousIndex = _fieldIndex;
+        _fieldIndex ??= GetAllFields().ToDictionary(f => f.FullName, f => f.Field, StringComparer.Ordinal);
+        return new FieldIndexScope(this, previousIndex);
+    }
+
+    private sealed class FieldIndexScope(Form form, Dictionary<string, Field> previousIndex) : IDisposable
+    {
+        public void Dispose() => form._fieldIndex = previousIndex;
+    }
+
     // Are all the fields valid in the form?
     public bool IsValid()
     {
@@ -36,6 +51,9 @@ public class Form
 
     public Field GetFieldByFullName(string fullName)
     {
+        if (_fieldIndex is not null)
+            return fullName is not null && _fieldIndex.TryGetValue(fullName, out var field) ? field : null;
+
         foreach (var f in GetAllFields())
         {
             if (f.FullName == fullName)

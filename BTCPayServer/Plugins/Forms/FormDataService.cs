@@ -132,6 +132,7 @@ public class FormDataService
 
     public bool Validate(Form form, ModelStateDictionary modelState)
     {
+        using var fieldIndex = form.UseFieldIndex();
         _formProviders.Validate(form, modelState);
         var amountFields = $"{InvoiceParameterPrefix}amount";
         var addAdjustment = $"{InvoiceParameterPrefix}amount_adjustment";
@@ -173,6 +174,7 @@ public class FormDataService
         [NotNullWhen(true)] out CreateInvoiceRequest? request)
     {
         request = null;
+        using var fieldIndex = form.UseFieldIndex();
         if (!Validate(form, modelState))
             return false;
 
@@ -215,6 +217,7 @@ public class FormDataService
 
     public CreateInvoiceRequest GenerateInvoiceParametersFromForm(Form form)
     {
+        using var fieldIndex = form.UseFieldIndex();
         var amtRaw = GetValue(form, $"{InvoiceParameterPrefix}amount");
         var amt = string.IsNullOrEmpty(amtRaw) ? (decimal?) null : decimal.Parse(amtRaw, CultureInfo.InvariantCulture);
         foreach (var f in form.GetAllFields())
@@ -277,6 +280,7 @@ public class FormDataService
 
     public JObject GetValues(Form form)
     {
+        using var fieldIndex = form.UseFieldIndex();
         var r = new JObject();
 
         foreach (var f in form.GetAllFields())

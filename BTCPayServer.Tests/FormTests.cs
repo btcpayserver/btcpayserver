@@ -90,6 +90,79 @@ public class FormTests : UnitTestBase
     }
 
 
+    [Theory]
+    [InlineData("invoice_amount", "3 ", null)]
+    [InlineData("invoice_amount", null, "invoice_amount_adjustment")]
+    [InlineData("invoice_amount_adjustment", "3 ", "invoice_amount")]
+    [InlineData("invoice_amount_multiply_adjustment", "3 ", "invoice_amount")]
+    [InlineData("invoice_amount_adjustment", null, null)]
+    [InlineData("invoice_amount_multiply_adjustment", null, null)]
+    [Trait("FastTest", "FastTest")]
+    public void UnresolvedMappedPricesCannotGenerateInvoices(string priceField, string value, string extraField)
+    {
+        var (service, form) = CreateMappedPriceForm(priceField, value, extraField);
+
+        // These inputs remain valid for information-only forms, but cannot determine an invoice price.
+        Assert.True(service.Validate(form, new ModelStateDictionary()));
+        Assert.Throws<FormatException>(() => service.GenerateInvoiceParametersFromForm(form));
+    }
+
+    [Theory]
+    [InlineData("invoice_amount", "3", null, 2)]
+    [InlineData("invoice_amount", "0", null, 0)]
+    [InlineData("invoice_amount_adjustment", "3", null, 2)]
+    [InlineData("invoice_amount_adjustment", "3", "invoice_amount", 3)]
+    [InlineData("invoice_amount_multiply_adjustment", "3", "invoice_amount", 2)]
+    [InlineData("invoice_amount_adjustment", null, "invoice_amount", 1)]
+    [InlineData("invoice_amount_multiply_adjustment", null, "invoice_amount", 1)]
+    [Trait("FastTest", "FastTest")]
+    public void ResolvedPricesAndEmptyOptionalAdjustmentsCanGenerateInvoices(string priceField, string value,
+        string extraField, decimal expected)
+    {
+        var (service, form) = CreateMappedPriceForm(priceField, value, extraField);
+
+        Assert.Equal(expected, service.GenerateInvoiceParametersFromForm(form).Amount);
+    }
+
+    [Fact]
+    [Trait("FastTest", "FastTest")]
+    public void IntentionalTopUpFormsCanStillGenerateInvoices()
+    {
+        var (service, form) = CreateMappedPriceForm("invoice_amount", null, null);
+        form.Fields[1].AdditionalData.Clear();
+
+        Assert.Null(service.GenerateInvoiceParametersFromForm(form).Amount);
+        Assert.Null(service.GenerateInvoiceParametersFromForm(new Form()).Amount);
+    }
+
+    private static (FormDataService Service, Form Form) CreateMappedPriceForm(string priceField, string value,
+        string extraField)
+    {
+        var service = new FormDataService(null!, new FormComponentProviders(
+        [
+            new HtmlInputFormProvider(),
+            new FieldValueMirror()
+        ]));
+        var form = new Form
+        {
+            Fields =
+            [
+                new Field { Name = "quantity", Type = "number", Value = value },
+                new Field
+                {
+                    Name = priceField, Type = "mirror", Value = "quantity",
+                    AdditionalData = new Dictionary<string, JToken>
+                    {
+                        ["valuemap"] = new JObject { ["0"] = "0", ["3"] = "2" }
+                    }
+                }
+            ]
+        };
+        if (extraField is not null)
+            form.Fields.Add(new Field { Name = extraField, Type = "hidden", Constant = true, Value = "1" });
+        return (service, form);
+    }
+
     [Fact(Timeout = TestUtils.TestTimeout)]
     [Trait("Integration", "Integration")]  
     public async Task CanParseForm()

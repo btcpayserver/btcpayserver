@@ -398,12 +398,19 @@ namespace BTCPayServer.Plugins.PointOfSale.Controllers
                     }
                     formResponseJObject = FormDataService.GetValues(form);
 
-                    var invoiceRequest = FormDataService.GenerateInvoiceParametersFromForm(form);
-                    // If the form has an amount field, we compute the difference from the original POS order amount, and add it as a line item
-                    if (invoiceRequest.Amount is not null && originalAmount != invoiceRequest.Amount.Value )
+                    try
                     {
-                        var diff = invoiceRequest.Amount.Value - originalAmount;
-                        order.AddLine(new("", 1, diff, settings.DefaultTaxRate, false));
+                        var invoiceRequest = FormDataService.GenerateInvoiceParametersFromForm(form);
+                        // If the form has an amount field, we compute the difference from the original POS order amount, and add it as a line item
+                        if (invoiceRequest.Amount is not null && originalAmount != invoiceRequest.Amount.Value )
+                        {
+                            var diff = invoiceRequest.Amount.Value - originalAmount;
+                            order.AddLine(new("", 1, diff, settings.DefaultTaxRate, false));
+                        }
+                    }
+                    catch (FormatException e)
+                    {
+                        return Error(StringLocalizer["Could not generate invoice: {0}", e.Message].Value);
                     }
                     break;
             }

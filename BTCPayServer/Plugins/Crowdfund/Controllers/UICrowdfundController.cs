@@ -200,10 +200,17 @@ namespace BTCPayServer.Plugins.Crowdfund.Controllers
                     }
                     formResponseJObject = FormDataService.GetValues(form);
 
-                    var invoiceRequest = FormDataService.GenerateInvoiceParametersFromForm(form);
-                    if (invoiceRequest.Amount is not null)
+                    try
                     {
-                        price = invoiceRequest.Amount.Value;
+                        var invoiceRequest = FormDataService.GenerateInvoiceParametersFromForm(form);
+                        if (invoiceRequest.Amount is not null)
+                        {
+                            price = invoiceRequest.Amount.Value;
+                        }
+                    }
+                    catch (FormatException e)
+                    {
+                        return BadRequest(e.Message);
                     }
                 }
             }

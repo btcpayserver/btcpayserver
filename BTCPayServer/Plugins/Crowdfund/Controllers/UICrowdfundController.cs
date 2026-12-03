@@ -193,14 +193,13 @@ namespace BTCPayServer.Plugins.Crowdfund.Controllers
                         form.Fields.Add(amtField);
                     }
                     amtField.Value = price?.ToString(CultureInfo.InvariantCulture);
-                    if (!FormDataService.Validate(form, ModelState))
+                    if (!FormDataService.TryGenerateInvoiceParametersFromForm(form, ModelState, out var invoiceRequest))
                     {
                         // someone tried to bypass validation
                         return RedirectToAction(nameof(ViewCrowdfund), new { appId });
                     }
                     formResponseJObject = FormDataService.GetValues(form);
 
-                    var invoiceRequest = FormDataService.GenerateInvoiceParametersFromForm(form);
                     if (invoiceRequest.Amount is not null)
                     {
                         price = invoiceRequest.Amount.Value;

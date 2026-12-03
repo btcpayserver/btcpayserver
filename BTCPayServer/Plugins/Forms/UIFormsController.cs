@@ -206,9 +206,6 @@ public class UIFormsController(
         var form = Form.Parse(formData.Config);
         form.ApplyValuesFromForm(Request.Form);
 
-        if (!formDataService.Validate(form, ModelState))
-            return await GetFormView(formData, form);
-
         // Create invoice after public form has been filled
         var store = await storeRepository.FindStore(formData.StoreId);
         if (store is null)
@@ -216,7 +213,9 @@ public class UIFormsController(
 
         try
         {
-            var request = formDataService.GenerateInvoiceParametersFromForm(form);
+            if (!formDataService.TryGenerateInvoiceParametersFromForm(form, ModelState, out var request))
+                return await GetFormView(formData, form);
+
             var inv = await invoiceController.CreateInvoiceCoreRaw(request, store, Request.GetAbsoluteRoot());
             if (inv.Price == 0 && inv.Type == InvoiceType.Standard && inv.ReceiptOptions?.Enabled is not false)
             {

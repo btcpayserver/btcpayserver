@@ -389,7 +389,7 @@ namespace BTCPayServer.Plugins.PointOfSale.Controllers
                     }
                     var originalAmount = order.Calculate().PriceTaxExcluded;
                     amtField.Value = originalAmount.ToString(CultureInfo.InvariantCulture);
-                    if (!FormDataService.Validate(form, ModelState))
+                    if (!FormDataService.TryGenerateInvoiceParametersFromForm(form, ModelState, out var invoiceRequest))
                     {
                         //someone tried to bypass validation
                         return wantsJson
@@ -398,7 +398,6 @@ namespace BTCPayServer.Plugins.PointOfSale.Controllers
                     }
                     formResponseJObject = FormDataService.GetValues(form);
 
-                    var invoiceRequest = FormDataService.GenerateInvoiceParametersFromForm(form);
                     // If the form has an amount field, we compute the difference from the original POS order amount, and add it as a line item
                     if (invoiceRequest.Amount is not null && originalAmount != invoiceRequest.Amount.Value )
                     {

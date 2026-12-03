@@ -169,6 +169,50 @@ public class FormDataService
         return error is null && form is not null;
     }
 
+    public bool TryGenerateInvoiceParametersFromForm(Form form, ModelStateDictionary modelState,
+        [NotNullWhen(true)] out CreateInvoiceRequest? request)
+    {
+        request = null;
+        if (!Validate(form, modelState))
+            return false;
+
+        var hasMappedPrice = false;
+        foreach (var field in form.GetAllFields())
+        {
+            if (field.FullName != $"{InvoiceParameterPrefix}amount" &&
+                !field.FullName.StartsWith($"{InvoiceParameterPrefix}amount_adjustment") &&
+                !field.FullName.StartsWith($"{InvoiceParameterPrefix}amount_multiply_adjustment"))
+                continue;
+            if (field.Field.Type != "mirror" ||
+                field.Field.AdditionalData?.TryGetValue("valuemap", out var valueMap) is not true ||
+                valueMap is not JObject)
+                continue;
+
+            hasMappedPrice = true;
+            var source = form.GetFieldByFullName(field.Field.Value);
+            // Empty optional adjustments are allowed, but a mapped base price must always resolve.
+            if (string.IsNullOrEmpty(GetValue(form, field.Field)) &&
+                (field.FullName == $"{InvoiceParameterPrefix}amount" || !string.IsNullOrEmpty(source?.Value)))
+            {
+                modelState.AddModelError(source?.Name ?? string.Empty, "No price matches this value");
+            }
+        }
+
+        if (!modelState.IsValid)
+            return false;
+
+        var parameters = GenerateInvoiceParametersFromForm(form);
+        // A missing mapped price is not an intentional customer-chosen amount.
+        if (hasMappedPrice && parameters.Amount is null)
+        {
+            modelState.AddModelError(string.Empty, "The form price could not be calculated");
+            return false;
+        }
+
+        request = parameters;
+        return true;
+    }
+
     public CreateInvoiceRequest GenerateInvoiceParametersFromForm(Form form)
     {
         var amtRaw = GetValue(form, $"{InvoiceParameterPrefix}amount");

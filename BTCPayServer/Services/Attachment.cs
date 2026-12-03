@@ -18,10 +18,6 @@ namespace BTCPayServer.Services
             Data = data;
             LinkData = linkData;
         }
-        public static Attachment Payjoin()
-        {
-            return new Attachment(WalletObjectData.Types.Payjoin);
-        }
         public static Attachment Invoice(string invoice)
         {
             return new Attachment(WalletObjectData.Types.Invoice, invoice);
@@ -37,11 +33,6 @@ namespace BTCPayServer.Services
         public static Attachment App(string appId)
         {
             return new Attachment(WalletObjectData.Types.App, appId);
-        }
-
-        public static Attachment PayjoinExposed(string? invoice)
-        {
-            return new Attachment(WalletObjectData.Types.PayjoinExposed, invoice);
         }
 
         public static IEnumerable<Attachment> Payout(string? pullPaymentId, string payoutId)

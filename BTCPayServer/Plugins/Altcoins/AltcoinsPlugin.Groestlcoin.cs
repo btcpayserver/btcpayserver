@@ -26,7 +26,6 @@ public partial class AltcoinsPlugin
             DefaultSettings = BTCPayDefaultSettings.GetDefaultSettings(ChainName),
             CoinType = ChainName == ChainName.Mainnet ? new KeyPath("17'") : new KeyPath("1'"),
             SupportRBF = true,
-            SupportPayJoin = true,
             VaultSupported = true
         }.SetDefaultElectrumMapping(ChainName);
         var blockExplorerLink = ChainName == ChainName.Mainnet
@@ -36,4 +35,3 @@ public partial class AltcoinsPlugin
                 .AddTransactionLinkProvider(PaymentTypes.CHAIN.GetPaymentMethodId(nbxplorerNetwork.CryptoCode), new DefaultTransactionLinkProvider(blockExplorerLink));
     }
 }
-

@@ -1,4 +1,3 @@
-@using BTCPayServer.BIP78.Sender
 @using BTCPayServer.Payments.Bitcoin
 @model BTCPayServer.Models.InvoicingModels.CheckoutModel
 
@@ -24,7 +23,7 @@
             </div>
         </div>
         <a v-if="model.invoiceBitcoinUrl && model.showPayInWalletButton" class="btn btn-primary rounded-pill w-100 mt-4" id="PayInWallet" target="_blank"
-           :href="model.invoiceBitcoinUrl" :title="$t(hasPayjoin ? 'BIP21 payment link with PayJoin support' : 'BIP21 payment link')" v-t="'pay_in_wallet'"></a>
+           :href="model.invoiceBitcoinUrl" :title="$t('BIP21 payment link')" v-t="'pay_in_wallet'"></a>
         @await Component.InvokeAsync("UiExtensionPoint", new {location = "checkout-bitcoin-post-content", model = Model})
     </div>
 </template>
@@ -41,9 +40,6 @@
             return { currentTab: undefined };
         },
         computed: {
-            hasPayjoin () {
-                return this.model.invoiceBitcoinUrl.indexOf('@PayjoinClient.BIP21EndpointKey=') !== -1;
-            },
             lightning () {
                 const match = this.model.invoiceBitcoinUrl.match(/[&?]lightning=(.*)&?/i);
                 return match ? match[1].toLowerCase() : null;

@@ -5,7 +5,6 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using BTCPayServer.BIP78.Sender;
 using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Controllers;
@@ -15,7 +14,6 @@ using BTCPayServer.Models.AccountViewModels;
 using BTCPayServer.Models.StoreViewModels;
 using BTCPayServer.Payments;
 using BTCPayServer.Payments.Lightning;
-using BTCPayServer.Payments.PayJoin.Sender;
 using BTCPayServer.Services;
 using BTCPayServer.Services.Invoices;
 using BTCPayServer.Services.Stores;
@@ -357,96 +355,6 @@ namespace BTCPayServer.Tests
                 GenerateWalletResponseV.AccountKeyPath);
         }
         Logging.ILog TestLogs => this.parent.TestLogs;
-        public async Task<PSBT> SubmitPayjoin(Invoice invoice, PSBT psbt, string expectedError = null, bool senderError = false)
-        {
-            var endpoint = GetPayjoinBitcoinUrl(invoice, psbt.Network);
-            if (endpoint == null)
-            {
-                throw new InvalidOperationException("No payjoin endpoint for the invoice");
-            }
-            var pjClient = parent.PayTester.GetService<PayjoinClient>();
-            var storeRepository = parent.PayTester.GetService<StoreRepository>();
-            var store = await storeRepository.FindStore(StoreId);
-            var pmi = PaymentTypes.CHAIN.GetPaymentMethodId(psbt.Network.NetworkSet.CryptoCode);
-            var handlers = parent.PayTester.GetService<PaymentMethodHandlerDictionary>();
-            var settings = store.GetPaymentMethodConfig<DerivationSchemeSettings>(pmi, handlers);
-            TestLogs.LogInformation($"Proposing {psbt.GetGlobalTransaction().GetHash()}");
-            if (expectedError is null && !senderError)
-            {
-                var proposed = await pjClient.RequestPayjoin(endpoint, new PayjoinWallet(settings), psbt, default);
-                TestLogs.LogInformation($"Proposed payjoin is {proposed.GetGlobalTransaction().GetHash()}");
-                Assert.NotNull(proposed);
-                return proposed;
-            }
-            else
-            {
-                if (senderError)
-                {
-                    await Assert.ThrowsAsync<PayjoinSenderException>(async () => await pjClient.RequestPayjoin(endpoint, new PayjoinWallet(settings), psbt, default));
-                }
-                else
-                {
-                    var ex = await Assert.ThrowsAsync<PayjoinReceiverException>(async () => await pjClient.RequestPayjoin(endpoint, new PayjoinWallet(settings), psbt, default));
-                    var split = expectedError.Split('|');
-                    Assert.Equal(split[0], ex.ErrorCode);
-                    if (split.Length > 1)
-                        Assert.Contains(split[1], ex.ReceiverMessage);
-                }
-                return null;
-            }
-        }
-
-        public async Task<Transaction> SubmitPayjoin(Invoice invoice, Transaction transaction, BTCPayNetwork network,
-            string expectedError = null)
-        {
-            var response =
-                await SubmitPayjoinCore(transaction.ToHex(), invoice, network.NBitcoinNetwork, expectedError);
-            if (response == null)
-                return null;
-            var signed = Transaction.Parse(await response.Content.ReadAsStringAsync(), network.NBitcoinNetwork);
-            return signed;
-        }
-
-        async Task<HttpResponseMessage> SubmitPayjoinCore(string content, Invoice invoice, Network network,
-            string expectedError)
-        {
-            var bip21 = GetPayjoinBitcoinUrl(invoice, network);
-            bip21.TryGetPayjoinEndpoint(out var endpoint);
-            var response = await parent.PayTester.HttpClient.PostAsync(endpoint,
-                new StringContent(content, Encoding.UTF8, "text/plain"));
-            if (expectedError != null)
-            {
-                var split = expectedError.Split('|');
-                Assert.False(response.IsSuccessStatusCode);
-                var error = JObject.Parse(await response.Content.ReadAsStringAsync());
-                if (split.Length > 0)
-                    Assert.Equal(split[0], error["errorCode"].Value<string>());
-                if (split.Length > 1)
-                    Assert.Contains(split[1], error["message"].Value<string>());
-                return null;
-            }
-            else
-            {
-                if (!response.IsSuccessStatusCode)
-                {
-                    var error = JObject.Parse(await response.Content.ReadAsStringAsync());
-                    Assert.Fail($"Error: {error["errorCode"].Value<string>()}: {error["message"].Value<string>()}");
-                }
-            }
-
-            return response;
-        }
-
-        public static BitcoinUrlBuilder GetPayjoinBitcoinUrl(Invoice invoice, Network network)
-        {
-            var parsedBip21 = new BitcoinUrlBuilder(
-                invoice.CryptoInfo.First(c => c.CryptoCode == network.NetworkSet.CryptoCode).PaymentUrls.BIP21,
-                network);
-            if (!parsedBip21.TryGetPayjoinEndpoint(out _))
-                return null;
-            return parsedBip21;
-        }
-
         class WebhookListener : IDisposable
         {
             private Client.Models.StoreWebhookData _wh;

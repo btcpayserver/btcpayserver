@@ -1334,10 +1334,6 @@
                                         "description": "The key path relative to the account derviation key.",
                                         "example": "0/1"
                                     },
-                                    "payjoinEnabled": {
-                                        "type": "boolean",
-                                        "description": "If the payjoin feature is enabled for this payment method."
-                                    },
                                     "accountDerivation": {
                                         "type": "string",
                                         "description": "The derivation scheme used to derive addresses (null if `includeSensitive` is `false`)",

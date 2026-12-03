@@ -393,7 +393,7 @@
                         }
                     }
                 },
-                "description": "Create store on-chain wallet transaction. Requires `btcpay.store.cancreatetransactions` and `btcpay.store.cansigntransactions`. Also requires `btcpay.store.canbroadcasttransactions` when `proceedWithBroadcast` is true, including Payjoin.",
+                "description": "Create store on-chain wallet transaction. Requires `btcpay.store.cancreatetransactions` and `btcpay.store.cansigntransactions`. Also requires `btcpay.store.canbroadcasttransactions` when `proceedWithBroadcast` is true.",
                 "operationId": "StoreOnChainWallets_CreateOnChainTransaction",
                 "responses": {
                     "200": {
@@ -1319,12 +1319,6 @@
                         "type": "number",
                         "format": "decimal or long (sats/byte)",
                         "description": "Transaction fee."
-                    },
-                    "proceedWithPayjoin": {
-                        "type": "boolean",
-                        "default": true,
-                        "nullable": true,
-                        "description": "Whether to attempt to do a BIP78 payjoin if one of the destinations is a BIP21 with payjoin enabled"
                     },
                     "proceedWithBroadcast": {
                         "type": "boolean",

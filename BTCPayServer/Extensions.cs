@@ -25,7 +25,6 @@ using BTCPayServer.Abstractions.Contracts;
 using BTCPayServer.Abstractions.Extensions;
 using BTCPayServer.Abstractions.Models;
 using BTCPayServer.Abstractions.Services;
-using BTCPayServer.BIP78.Sender;
 using BTCPayServer.Configuration;
 using BTCPayServer.Data;
 using BTCPayServer.HostedServices;
@@ -250,12 +249,6 @@ namespace BTCPayServer
             }
 
             return MailboxAddressValidator.TryParse(email, out var ma) && ma.ToString() == ma.Address;
-        }
-
-        public static bool TryGetPayjoinEndpoint(this BitcoinUrlBuilder bip21, [MaybeNullWhen(false)] out Uri endpoint)
-        {
-            endpoint = bip21.UnknownParameters.TryGetValue($"{PayjoinClient.BIP21EndpointKey}", out var uri) ? new Uri(uri, UriKind.Absolute) : null;
-            return endpoint != null;
         }
 
         public static Uri? GetServerUri(this ILightningClient client, string connectionString)

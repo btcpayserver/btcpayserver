@@ -115,18 +115,7 @@
         <input type="hidden" asp-for="ReturnUrl" />
         <input type="hidden" asp-for="BackUrl" />
         <div class="d-flex flex-column flex-sm-row flex-wrap justify-content-center align-items-sm-center gap-2">
-            @if (!string.IsNullOrEmpty(Model.SigningContext?.PayJoinBIP21))
-            {
-                <span permission="@($"{WalletPolicies.CanBroadcastWalletTransactions},{WalletPolicies.CanSignWalletTransactions}")" and-mode="true">
-                    <button type="submit" class="btn btn-primary" name="command" value="payjoin" text-translate="true">Broadcast (Payjoin)</button>
-                    <span class="mx-2">or</span>
-                </span>
-                <button type="submit" class="btn btn-secondary" name="command" value="broadcast" text-translate="true">Broadcast (Simple)</button>
-            }
-            else
-            {
-                <button id="BroadcastTransaction" type="submit" class="wallet-psbt__broadcast btn btn-primary" name="command" value="broadcast" text-translate="true">Broadcast transaction</button>
-            }
+            <button id="BroadcastTransaction" type="submit" class="wallet-psbt__broadcast btn btn-primary" name="command" value="broadcast" text-translate="true">Broadcast transaction</button>
         </div>
     </form>
 }

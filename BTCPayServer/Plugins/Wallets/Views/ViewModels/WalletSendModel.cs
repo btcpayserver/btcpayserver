@@ -59,8 +59,6 @@ namespace BTCPayServer.Plugins.Wallets.Views.ViewModels
         public bool AlwaysIncludeNonWitnessUTXO { get; set; }
 
         public bool NBXSeedAvailable { get; set; }
-        [Display(Name = "PayJoin BIP21")]
-        public string PayJoinBIP21 { get; set; }
         public bool InputSelection { get; set; }
         public InputSelectionOption[] InputsAvailable { get; set; }
 

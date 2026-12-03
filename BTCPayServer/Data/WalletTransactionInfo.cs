@@ -62,10 +62,8 @@ namespace BTCPayServer.Data
                                 }
                                 payouts.Add(tag.Id);
                                 break;
-                            case "payjoin":
                             case "payment-request":
                             case "app":
-                            case "pj-exposed":
                             case "invoice":
                                 legacyLabels.TryAdd(tag.Type, new ReferenceLabel(tag.Type, tag.Id));
                                 break;

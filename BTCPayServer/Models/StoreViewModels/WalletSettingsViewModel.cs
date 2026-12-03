@@ -13,11 +13,6 @@ namespace BTCPayServer.Models.StoreViewModels
 
         [Display(Name = "Enabled")]
         public bool Enabled { get; set; }
-        public bool CanUsePayJoin { get; set; }
-
-        [Display(Name = "Enable Payjoin/P2EP")]
-        public bool PayJoinEnabled { get; set; }
-
         [Display(Name = "Label")]
         public string Label { get; set; }
 

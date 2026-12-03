@@ -1,17 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Encodings.Web;
 using System.Threading;
 using System.Threading.Tasks;
 using BTCPayServer.Abstractions.Constants;
 using BTCPayServer.Abstractions.Extensions;
 using BTCPayServer.Abstractions.Models;
-using BTCPayServer.BIP78.Sender;
 using BTCPayServer.Data;
 using BTCPayServer.ModelBinders;
 using BTCPayServer.Plugins.Wallets.Views.ViewModels;
-using BTCPayServer.Payments.PayJoin.Sender;
 using BTCPayServer.Plugins.Wallets;
 using BTCPayServer.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -241,18 +238,6 @@ namespace BTCPayServer.Controllers
             }
         }
 
-        private async Task<PSBT> GetPayjoinProposedTX(BitcoinUrlBuilder bip21, PSBT psbt, DerivationSchemeSettings derivationSchemeSettings, BTCPayNetwork btcPayNetwork, CancellationToken cancellationToken)
-        {
-            var cloned = psbt.Clone();
-            cloned = cloned.Finalize();
-            await broadcaster.Schedule(DateTimeOffset.UtcNow + TimeSpan.FromMinutes(2.0), cloned.ExtractTransaction(), btcPayNetwork);
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(30));
-            var minRelayFee = dashboard.Get(btcPayNetwork.CryptoCode).Status.BitcoinStatus?.MinRelayTxFee;
-            payjoinClient.MinimumFeeRate = minRelayFee;
-            return await payjoinClient.RequestPayjoin(bip21, new PayjoinWallet(derivationSchemeSettings), psbt, cts.Token);
-        }
-
         private async Task FetchTransactionDetails(WalletId walletId, DerivationSchemeSettings derivationSchemeSettings, WalletPSBTReadyViewModel vm, BTCPayNetwork network)
         {
             var psbtObject = PSBT.Parse(vm.SigningContext.PSBT, network.NBitcoinNetwork);
@@ -437,15 +422,12 @@ namespace BTCPayServer.Controllers
             var requiredPolicy = command switch
             {
                 "decode" or "analyze-psbt" => WalletPolicies.CanSignWalletTransactions,
-                "broadcast" or "payjoin" => WalletPolicies.CanBroadcastWalletTransactions,
+                "broadcast" => WalletPolicies.CanBroadcastWalletTransactions,
                 _ => null
             };
             if (requiredPolicy is null)
                 return BadRequest();
             if (!(await authorizationService.AuthorizeAsync(User, walletId.StoreId, requiredPolicy)).Succeeded)
-                return Forbid();
-            if (command == "payjoin" &&
-                !(await authorizationService.AuthorizeAsync(User, walletId.StoreId, WalletPolicies.CanSignWalletTransactions)).Succeeded)
                 return Forbid();
             PSBT psbt = await vm.GetPSBT(network.NBitcoinNetwork, ModelState);
             if (vm.InvalidPSBT || psbt is null)
@@ -462,76 +444,6 @@ namespace BTCPayServer.Controllers
 
             switch (command)
             {
-                case "payjoin":
-                    string error;
-                    try
-                    {
-                        var proposedPayjoin = await GetPayjoinProposedTX(new BitcoinUrlBuilder(vm.SigningContext.PayJoinBIP21, network.NBitcoinNetwork), psbt,
-                            derivationSchemeSettings, network, cancellationToken);
-                        vm.SigningContext ??= new();
-                        try
-                        {
-                            proposedPayjoin.Settings.SigningOptions = new SigningOptions
-                            {
-                                EnforceLowR = vm.SigningContext.EnforceLowR is not false
-                            };
-                            var extKey = await GetSigningExtKey(walletId, vm, network);
-                            if (extKey is null)
-                                throw new Exception("Invalid signing key");
-                            proposedPayjoin = proposedPayjoin.SignAll(derivationSchemeSettings.AccountDerivation,
-                                extKey,
-                                RootedKeyPath.Parse(vm.SigningKeyPath));
-                            vm.SigningContext.PSBT = proposedPayjoin.ToBase64();
-                            vm.SigningContext.OriginalPSBT = psbt.ToBase64();
-                            proposedPayjoin.Finalize();
-                            var hash = proposedPayjoin.ExtractTransaction().GetHash();
-                            await WalletRepository.AddWalletTransactionAttachment(walletId, hash, Attachment.Payjoin());
-                            TempData.SetStatusMessageModel(new StatusMessageModel
-                            {
-                                Severity = StatusMessageModel.StatusSeverity.Success,
-                                AllowDismiss = false,
-                                Html = $"The payjoin transaction has been successfully broadcasted ({proposedPayjoin.ExtractTransaction().GetHash()})"
-                            });
-                            return await WalletPSBTReady(walletId, vm, "broadcast");
-                        }
-                        catch (Exception)
-                        {
-                            TempData.SetStatusMessageModel(new StatusMessageModel()
-                            {
-                                Severity = StatusMessageModel.StatusSeverity.Warning,
-                                AllowDismiss = false,
-                                Html =
-                                    "This transaction has been coordinated between the receiver and you to create a <a href='https://en.bitcoin.it/wiki/PayJoin' target='_blank'>payjoin transaction</a> by adding inputs from the receiver.<br/>" +
-                                    "The amount being sent may appear higher but is in fact almost same.<br/><br/>" +
-                                    "If you cancel or refuse to sign this transaction, the payment will proceed without payjoin"
-                            });
-                            vm.SigningContext.PSBT = proposedPayjoin.ToBase64();
-                            vm.SigningContext.OriginalPSBT = psbt.ToBase64();
-                            return ViewVault(walletId, vm);
-                        }
-                    }
-                    catch (PayjoinReceiverException)
-                    {
-                        error = StringLocalizer["The payjoin receiver could not complete the payjoin request."];
-                    }
-                    catch (PayjoinSenderException ex)
-                    {
-                        error = StringLocalizer["We rejected the receiver's payjoin proposal: {0}", ex.Message];
-                    }
-                    catch (Exception ex)
-                    {
-                        error = StringLocalizer["Unexpected payjoin error: {0}", ex.Message];
-                    }
-
-                    //we possibly exposed the tx to the receiver, so we need to broadcast straight away
-                    psbt.Finalize();
-                    TempData.SetStatusMessageModel(new StatusMessageModel
-                    {
-                        Severity = StatusMessageModel.StatusSeverity.Warning,
-                        AllowDismiss = false,
-                        Html = $"The payjoin transaction could not be created.<br/>The original transaction was broadcasted instead ({psbt.ExtractTransaction().GetHash()})<br/><br/>" + HtmlEncoder.Default.Encode(error)
-                    });
-                    return await WalletPSBTReady(walletId, vm, "broadcast");
                 case "broadcast" when !psbt.IsAllFinalized() && !psbt.TryFinalize(out var errors):
                     vm.SetErrors(errors);
                     return View(nameof(WalletPSBT), vm);
@@ -543,19 +455,6 @@ namespace BTCPayServer.Controllers
                             var broadcastResult = await ExplorerClientProvider.GetExplorerClient(network).BroadcastAsync(transaction, cancellationToken);
                             if (!broadcastResult.Success)
                             {
-                                if (!string.IsNullOrEmpty(vm.SigningContext.OriginalPSBT))
-                                {
-                                    TempData.SetStatusMessageModel(new StatusMessageModel
-                                    {
-                                        Severity = StatusMessageModel.StatusSeverity.Warning,
-                                        AllowDismiss = false,
-                                        Html = $"The payjoin transaction could not be broadcasted: {broadcastResult.RPCCode} {broadcastResult.RPCCodeMessage} {broadcastResult.RPCMessage}<br/>The transaction has been reverted back to its original format and has been broadcast."
-                                    });
-                                    vm.SigningContext.PSBT = vm.SigningContext.OriginalPSBT;
-                                    vm.SigningContext.OriginalPSBT = null;
-                                    return await WalletPSBTReady(walletId, vm, "broadcast");
-                                }
-
                                 vm.Errors.Add(StringLocalizer["RPC Error while broadcasting: {0}", $"{broadcastResult.RPCCode} {broadcastResult.RPCCodeMessage} {broadcastResult.RPCMessage}"]);
                                 return View(nameof(WalletPSBT), vm);
                             }

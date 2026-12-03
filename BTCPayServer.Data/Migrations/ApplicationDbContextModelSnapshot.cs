@@ -667,17 +667,6 @@ namespace BTCPayServer.Migrations
                     b.ToTable("PairingCodes");
                 });
 
-            modelBuilder.Entity("BTCPayServer.Data.PayjoinLock", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("PayjoinLocks");
-                });
-
             modelBuilder.Entity("BTCPayServer.Data.PaymentData", b =>
                 {
                     b.Property<string>("Id")
@@ -896,29 +885,6 @@ namespace BTCPayServer.Migrations
                     b.HasIndex("StoreId");
 
                     b.ToTable("PendingTransactions");
-                });
-
-            modelBuilder.Entity("BTCPayServer.Data.PlannedTransaction", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<byte[]>("Blob")
-                        .HasColumnType("bytea");
-
-                    b.Property<DateTimeOffset>("BroadcastAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.PrimitiveCollection<string[]>("PayjoinOutpoints")
-                        .HasColumnType("text[]");
-
-                    b.Property<string>("PayjoinTransactionId")
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("PlannedTransactions");
                 });
 
             modelBuilder.Entity("BTCPayServer.Data.PullPaymentData", b =>

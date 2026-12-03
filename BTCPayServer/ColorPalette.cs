@@ -49,16 +49,12 @@ namespace BTCPayServer
         {
             switch (label)
             {
-                case "payjoin":
-                    return "#51b13e";
                 case "invoice":
                     return "#cedc21";
                 case "payment-request":
                     return "#489D77";
                 case "app":
                     return "#5093B6";
-                case "pj-exposed":
-                    return "#51b13e";
                 case "payout":
                     return "#3F88AF";
                 default:

@@ -183,7 +183,7 @@ namespace BTCPayServer.Payments.Bitcoin
                                                 .GetPayments(false).Any(c => c.Id == paymentData.Id && c.PaymentMethodId == pmi);
                                             if (!alreadyExist)
                                             {
-                                                var payment = await AddPayment(invoice, paymentData, output.outPoint);
+                                                var payment = await AddPayment(paymentData, output.outPoint);
                                                 if (payment != null)
                                                     await ReceivedPayment(wallet, invoice, payment,
                                                         evt.DerivationStrategy);
@@ -398,7 +398,7 @@ namespace BTCPayServer.Payments.Bitcoin
                         AssetId = coin.Value.GetAssetId(network)
                     });
 
-                    var payment = await AddPayment(invoice, paymentData, coin.OutPoint);
+                    var payment = await AddPayment(paymentData, coin.OutPoint);
                     alreadyAccounted.Add(coin.OutPoint);
                     if (payment != null)
                     {
@@ -412,12 +412,8 @@ namespace BTCPayServer.Payments.Bitcoin
             return totalPayment;
         }
 
-        private Task<PaymentEntity> AddPayment(InvoiceEntity invoice, Data.PaymentData paymentData, OutPoint outpoint)
+        private Task<PaymentEntity> AddPayment(Data.PaymentData paymentData, OutPoint outpoint)
         {
-            // Resolve the customer's contribution before persisting or publishing the payment.
-            if (invoice.PayjoinProposals?.TryGetValue(paymentData.PaymentMethodId, out var proposal) is true &&
-                proposal.Outpoint == outpoint)
-                paymentData.Amount = proposal.Amount;
             return _paymentService.AddPayment(paymentData, [outpoint.Hash.ToString()]);
         }
 

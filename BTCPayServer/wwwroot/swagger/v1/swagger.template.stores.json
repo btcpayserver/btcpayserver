@@ -651,11 +651,6 @@
                     "networkFeeMode": {
                         "$ref": "#/components/schemas/NetworkFeeMode"
                     },
-                    "payJoinEnabled": {
-                        "type": "boolean",
-                        "default": false,
-                        "description": "If true, payjoin will be proposed in the checkout page if possible. ([More information](https://docs.btcpayserver.org/Payjoin/))"
-                    },
                     "showPayInWalletButton": {
                         "type": "boolean",
                         "default": true,

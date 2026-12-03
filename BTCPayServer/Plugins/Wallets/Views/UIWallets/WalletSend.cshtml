@@ -214,13 +214,6 @@
                     <label asp-for="AlwaysIncludeNonWitnessUTXO" class="form-check-label"></label>
                 </div>
 
-                @if (!string.IsNullOrEmpty(Model.PayJoinBIP21))
-                {
-                    <div class="d-flex mb-3">
-                        <input asp-for="PayJoinBIP21" class="btcpay-toggle me-3" />
-                        <label asp-for="PayJoinBIP21" class="form-label"></label>
-                    </div>
-                }
             </div>
         </div>
     </div>

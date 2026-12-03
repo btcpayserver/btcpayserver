@@ -3212,9 +3212,20 @@ namespace BTCPayServer.Tests
             await walletSettingsClient.SendHttpRequest($"api/v1/stores/{store.Id}/payment-methods/onchain/BTC/preview", new JObject() { ["config"] = xpub }, HttpMethod.Post);
 
             var method = await client.UpdateStorePaymentMethod(store.Id, "BTC-CHAIN", new UpdatePaymentMethodRequest() { Enabled = true, Config = JValue.CreateString(xpub)});
+            Assert.Null((await walletViewerClient.GetOnChainWalletMetadata(store.Id, "BTC")).OutputDescriptor);
             var method2 = await client.UpdateStorePaymentMethod(store.Id, "BTC-CHAIN", new UpdatePaymentMethodRequest() { Enabled = true, Config = new JObject() { ["derivationScheme"] = xpub, ["label"] = "test", ["accountKeyPath"] = "aaaaaaaa/84'/0'/0'" } });
             Assert.Equal("aaaaaaaa", method2.Config["accountKeySettings"][0]["rootFingerprint"].ToString());
             Assert.Equal("84'/0'/0'", method2.Config["accountKeySettings"][0]["accountKeyPath"].ToString());
+            var metadata = await walletViewerClient.GetOnChainWalletMetadata(store.Id, "BTC");
+            Assert.Equal("test", metadata.Label);
+            Assert.Equal(xpub, metadata.DerivationScheme);
+            Assert.StartsWith($"wpkh([aaaaaaaa/84'/0'/0']{xpub}/**)#", metadata.OutputDescriptor);
+            var accountKey = Assert.Single(metadata.AccountKeys);
+            Assert.Equal(xpub, accountKey.AccountKey);
+            Assert.Equal("aaaaaaaa", accountKey.MasterFingerprint);
+            Assert.Equal("84'/0'/0'", accountKey.AccountKeyPath);
+            await AssertPermissionError(WalletPolicies.CanViewWallet,
+                () => viewOnlyClient.GetOnChainWalletMetadata(store.Id, "BTC"));
             var method3 = await client.UpdateStorePaymentMethod(store.Id, "BTC-CHAIN", new UpdatePaymentMethodRequest() { Enabled = true, Config = new JObject() { ["derivationScheme"] = xpub } });
 
             Assert.Equal(method.ToJson(), method3.ToJson());

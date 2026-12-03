@@ -171,13 +171,28 @@ public class FormDataService
 
     public CreateInvoiceRequest GenerateInvoiceParametersFromForm(Form form)
     {
-        var amtRaw = GetValue(form, $"{InvoiceParameterPrefix}amount");
+        var hasMappedPrice = false;
+        string? GetPriceValue(Field? field, bool optional = false)
+        {
+            var value = GetValue(form, field);
+            if (field?.Type == "mirror" &&
+                field.AdditionalData?.TryGetValue("valuemap", out var valueMap) is true && valueMap is JObject)
+            {
+                hasMappedPrice = true;
+                if (string.IsNullOrEmpty(value) &&
+                    (!optional || !string.IsNullOrEmpty(form.GetFieldByFullName(field.Value)?.Value)))
+                    throw new FormatException("No price matches this value");
+            }
+            return value;
+        }
+
+        var amtRaw = GetPriceValue(form.GetFieldByFullName($"{InvoiceParameterPrefix}amount"));
         var amt = string.IsNullOrEmpty(amtRaw) ? (decimal?) null : decimal.Parse(amtRaw, CultureInfo.InvariantCulture);
         foreach (var f in form.GetAllFields())
         {
             if (f.FullName.StartsWith($"{InvoiceParameterPrefix}amount_adjustment"))
             {
-                var adjustmentRaw = GetValue(form, f.Field);
+                var adjustmentRaw = GetPriceValue(f.Field, optional: true);
                 if (!string.IsNullOrEmpty(adjustmentRaw))
                 {
                     var adjustment = decimal.Parse(adjustmentRaw, CultureInfo.InvariantCulture);
@@ -193,7 +208,7 @@ public class FormDataService
             }
             if (f.FullName.StartsWith($"{InvoiceParameterPrefix}amount_multiply_adjustment"))
             {
-                var adjustmentRaw = GetValue(form, f.Field);
+                var adjustmentRaw = GetPriceValue(f.Field, optional: true);
                 if (!string.IsNullOrEmpty(adjustmentRaw))
                 {
                     var adjustmentM = decimal.Parse(adjustmentRaw, CultureInfo.InvariantCulture);
@@ -205,6 +220,10 @@ public class FormDataService
             }
         }
         
+        // An unresolved mapped price must not become a customer-chosen amount.
+        if (hasMappedPrice && amt is null)
+            throw new FormatException("The form price could not be calculated");
+
         if(amt is not null)
         {
             amt = Math.Max(0, amt.Value);

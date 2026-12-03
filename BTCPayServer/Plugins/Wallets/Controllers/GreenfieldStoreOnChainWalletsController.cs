@@ -78,6 +78,29 @@ namespace BTCPayServer.Controllers.Greenfield
         }
 
         [Authorize(Policy = WalletPolicies.CanViewWallet, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
+        [HttpGet("~/api/v1/stores/{storeId}/payment-methods/{paymentMethodId}/wallet/metadata")]
+        public IActionResult GetOnChainWalletMetadata(string storeId, string paymentMethodId)
+        {
+            if (IsInvalidWalletRequest(paymentMethodId, out var network,
+                    out var derivationScheme, out var actionResult))
+                return actionResult;
+
+            return Ok(new OnChainWalletMetadataData
+            {
+                Label = derivationScheme.Label ?? "",
+                OutputDescriptor = network.GetDerivationSchemeParser().GetOutputDescriptor(derivationScheme),
+                DerivationScheme = derivationScheme.AccountDerivation.ToString(),
+                AccountKeys = (derivationScheme.AccountKeySettings ?? [])
+                    .Select(key => new OnChainWalletMetadataData.AccountKeyData
+                    {
+                        AccountKey = key.AccountKey.ToString(),
+                        MasterFingerprint = key.RootFingerprint?.ToString(),
+                        AccountKeyPath = key.AccountKeyPath?.ToString()
+                    }).ToList()
+            });
+        }
+
+        [Authorize(Policy = WalletPolicies.CanViewWallet, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         [HttpGet("~/api/v1/stores/{storeId}/payment-methods/{paymentMethodId}/wallet/histogram")]
         public async Task<IActionResult> GetOnChainWalletHistogram(string storeId, string paymentMethodId, [FromQuery] string? type = null)
         {

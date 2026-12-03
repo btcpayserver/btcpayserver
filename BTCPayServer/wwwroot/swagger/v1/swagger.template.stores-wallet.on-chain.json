@@ -44,6 +44,56 @@
                 ]
             }
         },
+        "/api/v1/stores/{storeId}/payment-methods/{paymentMethodId}/wallet/metadata": {
+            "get": {
+                "tags": [
+                    "Store Wallet (On Chain)"
+                ],
+                "summary": "Get store on-chain wallet metadata",
+                "description": "Read the wallet's public keys and derivation information for use in other wallet applications.",
+                "operationId": "StoreOnChainWallets_GetOnChainWalletMetadata",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/StoreId"
+                    },
+                    {
+                        "$ref": "#/components/parameters/PaymentMethodId"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Wallet metadata",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnChainWalletMetadataData"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication is required"
+                    },
+                    "403": {
+                        "description": "Not permitted to view this wallet"
+                    },
+                    "404": {
+                        "description": "The store or wallet payment method does not exist"
+                    },
+                    "503": {
+                        "description": "The wallet is not configured or its services are unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "API_Key": [
+                            "btcpay.store.canviewwallet"
+                        ],
+                        "Basic": []
+                    }
+                ]
+            }
+        },
         "/api/v1/stores/{storeId}/payment-methods/{paymentMethodId}/wallet/histogram": {
             "get": {
                 "tags": [
@@ -848,6 +898,61 @@
     },
     "components": {
         "schemas": {
+            "OnChainWalletMetadataData": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "label",
+                    "derivationScheme",
+                    "accountKeys"
+                ],
+                "properties": {
+                    "label": {
+                        "type": "string",
+                        "description": "Wallet label, or an empty string when unset."
+                    },
+                    "outputDescriptor": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Output descriptor with checksum covering receiving and change addresses. Policy-backed wallets return their existing descriptor unchanged; standard schemes require complete key origins. Null when unavailable, including Liquid."
+                    },
+                    "derivationScheme": {
+                        "type": "string",
+                        "description": "The wallet's NBXplorer derivation scheme."
+                    },
+                    "accountKeys": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OnChainWalletAccountKeyData"
+                        }
+                    }
+                }
+            },
+            "OnChainWalletAccountKeyData": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "accountKey"
+                ],
+                "properties": {
+                    "accountKey": {
+                        "type": "string",
+                        "description": "Account extended public key."
+                    },
+                    "masterFingerprint": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Eight hexadecimal characters identifying the master key, or null when unknown.",
+                        "example": "12345678"
+                    },
+                    "accountKeyPath": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Path from the master key to the account key, without the m/ prefix. Empty for a root-level key, or null when unknown.",
+                        "example": "84'/0'/0'"
+                    }
+                }
+            },
             "Mnemonic": {
                 "type": "string",
                 "description": "A BIP39 mnemonic",

@@ -16,6 +16,12 @@ public partial class BTCPayServerClient
     {
         return await SendHttpRequest<OnChainWalletOverviewData>($"api/v1/stores/{storeId}/payment-methods/{cryptoCode}-CHAIN/wallet", null, HttpMethod.Get, token);
     }
+
+    public virtual async Task<OnChainWalletMetadataData> GetOnChainWalletMetadata(string storeId, string cryptoCode,
+        CancellationToken token = default)
+    {
+        return await SendHttpRequest<OnChainWalletMetadataData>($"api/v1/stores/{storeId}/payment-methods/{cryptoCode}-CHAIN/wallet/metadata", null, HttpMethod.Get, token);
+    }
     
     public virtual async Task<HistogramData> GetOnChainWalletHistogram(string storeId, string cryptoCode, HistogramType? type = null,
         CancellationToken token = default)

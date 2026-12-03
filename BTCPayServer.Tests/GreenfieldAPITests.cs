@@ -3171,6 +3171,103 @@ namespace BTCPayServer.Tests
 
         [Fact(Timeout = TestTimeout)]
         [Trait("Integration", "Integration")]
+        public async Task OnChainWalletMetadataAPITests()
+        {
+            using var tester = CreateServerTester();
+            await tester.StartAsync();
+            var owner = tester.NewAccount();
+            await owner.GrantAccessAsync();
+            var client = await owner.CreateClient(Policies.Unrestricted);
+            var viewer = await owner.CreateClient(WalletPolicies.CanViewWallet);
+            var scopedViewer = await owner.CreateClient(
+                Permission.Create(WalletPolicies.CanViewWallet, owner.StoreId).ToString());
+            var withoutPermission = await owner.CreateClient(Policies.CanViewStoreSettings);
+            var outsider = tester.NewAccount();
+            await outsider.GrantAccessAsync();
+            var outsiderViewer = await outsider.CreateClient(WalletPolicies.CanViewWallet);
+
+            await AssertPermissionError(WalletPolicies.CanViewWallet,
+                () => withoutPermission.GetOnChainWalletMetadata(owner.StoreId, "BTC"));
+            await AssertHttpError(403, () => outsiderViewer.GetOnChainWalletMetadata(owner.StoreId, "BTC"));
+            await AssertHttpError(403, () => scopedViewer.GetOnChainWalletMetadata(outsider.StoreId, "BTC"));
+            var otherStore = await client.CreateStore(new CreateStoreRequest { Name = "Other wallet" });
+            await AssertHttpError(403, () => scopedViewer.GetOnChainWalletMetadata(otherStore.Id, "BTC"));
+            var anonymous = new BTCPayServerClient(tester.PayTester.ServerUri);
+            await AssertHttpError(401, () => anonymous.GetOnChainWalletMetadata(owner.StoreId, "BTC"));
+            await AssertAPIError("unknown-paymentMethodId",
+                () => viewer.GetOnChainWalletMetadata(owner.StoreId, "UNKNOWN"));
+            var unavailable = await AssertAPIError("not-available",
+                () => viewer.GetOnChainWalletMetadata(owner.StoreId, "BTC"));
+            Assert.Equal(503, unavailable.HttpCode);
+
+            var network = tester.NetworkProvider.BTC.NBitcoinNetwork;
+            var key = new ExtKey().Neuter().GetWif(network).ToString();
+            await client.UpdateStorePaymentMethod(owner.StoreId, "BTC-CHAIN", new()
+            {
+                Config = JValue.CreateString(key)
+            });
+            var metadata = await scopedViewer.GetOnChainWalletMetadata(owner.StoreId, "BTC");
+            Assert.Equal("", metadata.Label);
+            Assert.Equal(key, metadata.DerivationScheme);
+            Assert.Null(metadata.OutputDescriptor);
+            var account = Assert.Single(metadata.AccountKeys);
+            Assert.Equal(key, account.AccountKey);
+            Assert.Null(account.MasterFingerprint);
+            Assert.Null(account.AccountKeyPath);
+
+            await client.UpdateStorePaymentMethod(owner.StoreId, "BTC-CHAIN", new()
+            {
+                Config = new JObject
+                {
+                    ["derivationScheme"] = key,
+                    ["label"] = "Import me",
+                    ["accountKeyPath"] = "aaaaaaaa/84'/1'/0'"
+                }
+            });
+            metadata = await viewer.GetOnChainWalletMetadata(owner.StoreId, "BTC");
+            Assert.Equal("Import me", metadata.Label);
+            Assert.Equal(key, metadata.DerivationScheme);
+            Assert.StartsWith($"wpkh([aaaaaaaa/84'/1'/0']{key}/**)#", metadata.OutputDescriptor);
+            account = Assert.Single(metadata.AccountKeys);
+            Assert.Equal(key, account.AccountKey);
+            Assert.Equal("aaaaaaaa", account.MasterFingerprint);
+            Assert.Equal("84'/1'/0'", account.AccountKeyPath);
+
+            // Verify the public JSON contract as well as client deserialization.
+            var json = await viewer.SendHttpRequest<JObject>(
+                $"api/v1/stores/{owner.StoreId}/payment-methods/BTC-CHAIN/wallet/metadata");
+            Assert.Equal(new[] { "accountKeys", "derivationScheme", "label", "outputDescriptor" },
+                json.Properties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+            Assert.Equal(new[] { "accountKey", "accountKeyPath", "masterFingerprint" },
+                ((JObject)json["accountKeys"][0]).Properties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+
+            var key2 = new ExtKey().Neuter().GetWif(network).ToString();
+            var descriptor = $"wsh(sortedmulti(2,[aaaaaaaa/48h/1h/0h]{key}/**,[bbbbbbbb/48h/1h/1h]{key2}/**))";
+            await client.UpdateStorePaymentMethod(owner.StoreId, "BTC-CHAIN", new()
+            {
+                Config = JValue.CreateString(descriptor)
+            });
+            metadata = await viewer.GetOnChainWalletMetadata(owner.StoreId, "BTC");
+            Assert.Equal(2, metadata.AccountKeys.Count);
+            Assert.Equal(new[] { key, key2 }, metadata.AccountKeys.Select(k => k.AccountKey));
+            Assert.Equal(new[] { "aaaaaaaa", "bbbbbbbb" }, metadata.AccountKeys.Select(k => k.MasterFingerprint));
+            Assert.Equal(new[] { "48'/1'/0'", "48'/1'/1'" }, metadata.AccountKeys.Select(k => k.AccountKeyPath));
+            Assert.StartsWith("wsh(sortedmulti(2,", metadata.OutputDescriptor);
+            Assert.StartsWith("2-of-", metadata.DerivationScheme);
+
+            descriptor = $"wsh(and_v(v:pk([aaaaaaaa/84h/1h/0h]{key}/**),older(144)))";
+            await client.UpdateStorePaymentMethod(owner.StoreId, "BTC-CHAIN", new()
+            {
+                Config = JValue.CreateString(descriptor)
+            });
+            metadata = await viewer.GetOnChainWalletMetadata(owner.StoreId, "BTC");
+            Assert.Equal(metadata.DerivationScheme, metadata.OutputDescriptor);
+            Assert.StartsWith("wsh(and_v(", metadata.OutputDescriptor);
+            Assert.Equal(key, Assert.Single(metadata.AccountKeys).AccountKey);
+        }
+
+        [Fact(Timeout = TestTimeout)]
+        [Trait("Integration", "Integration")]
         public async Task OnChainPaymentMethodAPITests()
         {
             using var tester = CreateServerTester();

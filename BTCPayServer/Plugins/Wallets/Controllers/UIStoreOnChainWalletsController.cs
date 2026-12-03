@@ -496,6 +496,7 @@ public class UIStoreOnChainWalletsController(
             RootFingerprint = derivation.GetFirstAccountKeySettings().RootFingerprint.ToString(),
             DerivationScheme = derivation.AccountDerivation?.ToString(),
             DerivationSchemeInput = derivation.AccountOriginal,
+            OutputDescriptor = network.GetDerivationSchemeParser().GetOutputDescriptor(derivation),
             KeyPath = derivation.GetFirstAccountKeySettings().AccountKeyPath?.ToString(),
             UriScheme = network.NBitcoinNetwork.UriScheme,
             Label = derivation.Label,

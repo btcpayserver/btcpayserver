@@ -36,7 +36,6 @@ using BTCPayServer.Models.StoreViewModels;
 using BTCPayServer.Plugins.Wallets.Views.ViewModels;
 using BTCPayServer.Payments;
 using BTCPayServer.Payments.Bitcoin;
-using BTCPayServer.Payments.PayJoin.Sender;
 using BTCPayServer.Plugins.Bitpay.Controllers;
 using BTCPayServer.Plugins.PointOfSale;
 using BTCPayServer.Plugins.PointOfSale.Controllers;
@@ -332,7 +331,7 @@ namespace BTCPayServer.Tests
             using var tester = CreateServerTester();
             await tester.StartAsync();
             var httpFactory = tester.PayTester.GetService<IHttpClientFactory>();
-            var client = httpFactory.CreateClient(PayjoinServerCommunicator.PayjoinOnionNamedClient);
+            var client = httpFactory.CreateClient(LightningClientFactoryService.OnionNamedClient);
             Assert.NotNull(client);
 
             TestLogs.LogInformation("Querying an clearnet site over tor");
@@ -355,7 +354,7 @@ namespace BTCPayServer.Tests
             client.Dispose();
 
             TestLogs.LogInformation("...three times, but with a new httpclient");
-            client = httpFactory.CreateClient(PayjoinServerCommunicator.PayjoinOnionNamedClient);
+            client = httpFactory.CreateClient(LightningClientFactoryService.OnionNamedClient);
             response = await client.GetAsync("http://explorerzydxu5ecjrkwceayqybizmpjjznk5izmitf2modhcusuqlid.onion/");
 
             TestLogs.LogInformation("Querying an onion address which can't be found");

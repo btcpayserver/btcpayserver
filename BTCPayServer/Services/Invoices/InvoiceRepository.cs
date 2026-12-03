@@ -11,7 +11,6 @@ using BTCPayServer.Data;
 using BTCPayServer.Events;
 using BTCPayServer.Logging;
 using BTCPayServer.Payments;
-using BTCPayServer.Payments.PayJoin;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
 using NBitcoin;
@@ -343,24 +342,6 @@ retry:
                 }
             }
         }
-        public async Task<bool> TryAddPayjoinProposal(string invoiceId, PaymentMethodId paymentMethodId, PayjoinProposal proposal)
-        {
-            await using var context = _applicationDbContextFactory.CreateContext();
-            // Update only this field, and never overwrite an already-issued proposal.
-            return await context.Database.GetDbConnection().ExecuteAsync("""
-                UPDATE "Invoices"
-                SET "Blob2" = jsonb_set(COALESCE("Blob2", '{}'::jsonb), '{payjoinProposals}',
-                    COALESCE("Blob2"->'payjoinProposals', '{}'::jsonb) || jsonb_build_object(@pmi, @proposal::jsonb), true)
-                WHERE "Id" = @invoiceId
-                  AND NOT (COALESCE("Blob2"->'payjoinProposals', '{}'::jsonb) ? @pmi)
-                """, new
-            {
-                invoiceId,
-                pmi = paymentMethodId.ToString(),
-                proposal = JsonConvert.SerializeObject(proposal, InvoiceDataExtensions.DefaultSerializerSettings)
-            }) == 1;
-        }
-
         public Task UpdatePrompt(string invoiceId, PaymentPrompt prompt)
         => UpdatePrompt(invoiceId, prompt, null);
         public async Task UpdatePrompt(string invoiceId, PaymentPrompt prompt, IEnumerable<string> trackedDestinations)

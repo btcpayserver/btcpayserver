@@ -13,8 +13,6 @@ namespace BTCPayServer.Plugins.Wallets.Views.ViewModels
             PSBT = psbt.ToBase64();
         }
         public string PSBT { get; set; }
-        public string OriginalPSBT { get; set; }
-        public string PayJoinBIP21 { get; set; }
         public bool? EnforceLowR { get; set; }
         public string ChangeAddress { get; set; }
 

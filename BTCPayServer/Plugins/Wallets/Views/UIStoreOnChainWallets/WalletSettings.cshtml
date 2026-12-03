@@ -96,19 +96,6 @@
         </div>
         <span asp-validation-for="Enabled" class="text-danger"></span>
     </div>
-    @if (Model.CanUsePayJoin)
-    {
-        <div class="form-group mt-n2">
-            <div class="d-flex align-items-center">
-                <input asp-for="PayJoinEnabled" type="checkbox" class="btcpay-toggle me-3"/>
-                <label asp-for="PayJoinEnabled" class="form-check-label me-1"></label>
-                <a href="https://docs.btcpayserver.org/Payjoin/" target="_blank" rel="noreferrer noopener" title="@StringLocalizer["More information..."]">
-                    <vc:icon symbol="info"/>
-                </a>
-            </div>
-            <span asp-validation-for="PayJoinEnabled" class="text-danger"></span>
-        </div>
-    }
     @if (Model.CanSetupMultiSig)
     {
         <div class="form-group my-4">

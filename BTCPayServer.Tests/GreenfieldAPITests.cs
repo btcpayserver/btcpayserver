@@ -7,7 +7,6 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using BTCPayServer.Abstractions.Contracts;
-using BTCPayServer.BIP78.Sender;
 using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Configuration;
@@ -3449,12 +3448,10 @@ namespace BTCPayServer.Tests
             Assert.Contains(tx.Outputs, txout => txout.IsTo(nodeAddress) && txout.Value.ToDecimal(MoneyUnit.BTC) == 0.001m);
             Assert.True((await tester.ExplorerNode.TestMempoolAcceptAsync(tx)).IsAllowed);
 
-            var payjoinDestination = await client.GetOnChainWalletReceiveAddress(walletId.StoreId,
+            var bip21Destination = await client.GetOnChainWalletReceiveAddress(walletId.StoreId,
                 walletId.CryptoCode, true);
-            var payjoinEndpoint = Uri.EscapeDataString("https://example.com/payjoin");
-            var payjoinBip21 =
-                $"bitcoin:{payjoinDestination.Address}?amount=0.0002&{PayjoinClient.BIP21EndpointKey}={payjoinEndpoint}";
-            var payjoinNoBroadcastTx = await noBroadcastClient.CreateOnChainTransactionButDoNotBroadcast(
+            var bip21 = $"bitcoin:{bip21Destination.Address}?amount=0.0002";
+            var bip21NoBroadcastTx = await noBroadcastClient.CreateOnChainTransactionButDoNotBroadcast(
                 walletId.StoreId,
                 walletId.CryptoCode,
                 new CreateOnChainTransactionRequest
@@ -3464,18 +3461,18 @@ namespace BTCPayServer.Tests
                         {
                             new()
                             {
-                                Destination = payjoinBip21
+                                Destination = bip21
                             }
                         },
                     FeeRate = new FeeRate(5m),
                     ProceedWithBroadcast = false
                 },
                 tester.ExplorerClient.Network.NBitcoinNetwork);
-            Assert.Contains(payjoinNoBroadcastTx.Outputs,
-                txout => txout.IsTo(BitcoinAddress.Create(payjoinDestination.Address,
+            Assert.Contains(bip21NoBroadcastTx.Outputs,
+                txout => txout.IsTo(BitcoinAddress.Create(bip21Destination.Address,
                     tester.ExplorerClient.Network.NBitcoinNetwork)) &&
                          txout.Value.ToDecimal(MoneyUnit.BTC) == 0.0002m);
-            Assert.Null(await tester.ExplorerClient.GetTransactionAsync(payjoinNoBroadcastTx.GetHash()));
+            Assert.Null(await tester.ExplorerClient.GetTransactionAsync(bip21NoBroadcastTx.GetHash()));
 
             // no change test
             createTxRequest.NoChange = true;

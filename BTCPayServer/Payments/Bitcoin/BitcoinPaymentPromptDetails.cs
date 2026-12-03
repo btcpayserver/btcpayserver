@@ -23,7 +23,6 @@ namespace BTCPayServer.Payments.Bitcoin
         [JsonConverter(typeof(NBitcoin.JsonConverters.UInt256JsonConverter))]
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
         public uint256 AssetId { get; set; }
-        public bool PayjoinEnabled { get; set; }
 
         /// <summary>
         /// The recommended fee rate for this payment method.

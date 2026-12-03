@@ -204,7 +204,6 @@ namespace BTCPayServer.Data
         public string[] ExcludedPaymentMethods { get; set; }
 
         public EmailSettings EmailSettings { get; set; }
-        public bool PayJoinEnabled { get; set; }
 
         [JsonExtensionData]
         public IDictionary<string, JToken> AdditionalData { get; set; } = new Dictionary<string, JToken>();

@@ -13,7 +13,6 @@ using System.Threading.Tasks;
 using BTCPayServer.Abstractions.Constants;
 using BTCPayServer.Abstractions.Extensions;
 using BTCPayServer.Abstractions.Models;
-using BTCPayServer.BIP78.Sender;
 using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Components.LabelSelector;
@@ -24,7 +23,6 @@ using BTCPayServer.Models;
 using BTCPayServer.Plugins.Wallets.Views.ViewModels;
 using BTCPayServer.Payments;
 using BTCPayServer.Payments.Bitcoin;
-using BTCPayServer.Payments.PayJoin;
 using BTCPayServer.Payouts;
 using BTCPayServer.Rating;
 using BTCPayServer.Services;
@@ -73,8 +71,6 @@ namespace BTCPayServer.Controllers
         IFeeProviderFactory feeRateProvider,
         BTCPayWalletProvider walletProvider,
         WalletReceiveService walletReceiveService,
-        DelayedTransactionBroadcaster broadcaster,
-        PayjoinClient payjoinClient,
         IServiceProvider serviceProvider,
         PullPaymentHostedService pullPaymentHostedService,
         PermissionService permissionService,
@@ -888,15 +884,7 @@ namespace BTCPayServer.Controllers
                 return NotFound();
             var store = GetCurrentStore();
             var address = (await walletReceiveService.GetOrGenerate(walletId)).Address;
-            var allowedPayjoin = paymentMethod.IsHotWallet && store.GetStoreBlob().PayJoinEnabled;
             var bip21 = network.GenerateBIP21(address?.ToString(), null);
-            if (allowedPayjoin)
-            {
-                var endpoint = Url.ActionAbsolute(Request, nameof(PayJoinEndpointController.Submit), "PayJoinEndpoint",
-                        new { cryptoCode = walletId.CryptoCode }).ToString();
-                bip21.QueryParams.Add(PayjoinClient.BIP21EndpointKey, endpoint);
-            }
-
             string[]? labels = null;
             if (address is not null)
             {
@@ -1494,7 +1482,6 @@ namespace BTCPayServer.Controllers
 
             var signingContext = new SigningContextModel
             {
-                PayJoinBIP21 = vm.PayJoinBIP21,
                 EnforceLowR = psbtResponse.Suggestions?.ShouldEnforceLowR,
                 ChangeAddress = psbtResponse.ChangeAddress?.ToString(),
                 PSBT = psbt.ToHex(),
@@ -1572,9 +1559,6 @@ namespace BTCPayServer.Controllers
                             });
                     }
                 }
-
-                if (uriBuilder.TryGetPayjoinEndpoint(out _))
-                    vm.PayJoinBIP21 = uriBuilder.ToString();
             }
             catch
             {
@@ -1668,13 +1652,6 @@ namespace BTCPayServer.Controllers
                 }
             };
             AddSigningContext(redirectVm, vm.SigningContext);
-            if (!string.IsNullOrEmpty(vm.SigningContext.OriginalPSBT) &&
-                !string.IsNullOrEmpty(vm.SigningContext.PSBT))
-            {
-                //if a hw device signed a payjoin, we want it broadcast instantly
-                redirectVm.FormParameters.Remove("command");
-                redirectVm.FormParameters.Add("command", "broadcast");
-            }
             if (vm.ReturnUrl != null)
             {
                 redirectVm.FormParameters.Add("returnUrl", vm.ReturnUrl);
@@ -1691,8 +1668,6 @@ namespace BTCPayServer.Controllers
             if (signingContext is null)
                 return;
             redirectVm.FormParameters.Add("SigningContext.PSBT", signingContext.PSBT);
-            redirectVm.FormParameters.Add("SigningContext.OriginalPSBT", signingContext.OriginalPSBT);
-            redirectVm.FormParameters.Add("SigningContext.PayJoinBIP21", signingContext.PayJoinBIP21);
             redirectVm.FormParameters.Add("SigningContext.EnforceLowR",
                 signingContext.EnforceLowR?.ToString(CultureInfo.InvariantCulture));
             redirectVm.FormParameters.Add("SigningContext.ChangeAddress", signingContext.ChangeAddress);

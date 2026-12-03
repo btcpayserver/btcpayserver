@@ -28,7 +28,6 @@ public partial class AltcoinsPlugin
             CoinType = ChainName == ChainName.Mainnet ? new KeyPath("1776'") : new KeyPath("1'"),
             SupportRBF = true,
             SupportLightning = false,
-            SupportPayJoin = false,
             VaultSupported = false,
             ReadonlyWallet = true
         }.SetDefaultElectrumMapping(ChainName);

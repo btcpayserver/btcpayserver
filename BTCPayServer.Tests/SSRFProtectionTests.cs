@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using BTCPayServer.Configuration;
 using BTCPayServer.Data.Payouts.LightningLike;
 using BTCPayServer.Logging;
-using BTCPayServer.Payments.PayJoin.Sender;
 using BTCPayServer.Plugins.Bitpay;
 using BTCPayServer.Plugins.Webhooks;
 using BTCPayServer.Services;
@@ -160,7 +159,6 @@ public class SSRFProtectedNamedClientTests(ITestOutputHelper testOutputHelper) :
         {
             LightningClientFactoryService.SafeNamedClient,
             LightningLikePayoutHandler.LightningLikePayoutHandlerClearnetNamedClient,
-            PayjoinServerCommunicator.PayjoinClearnetNamedClient,
             WebhookSender.ClearnetNamedClient,
             BitpayIPNSender.NamedClient
         };

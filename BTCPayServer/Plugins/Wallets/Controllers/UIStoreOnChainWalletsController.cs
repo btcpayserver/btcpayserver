@@ -236,7 +236,6 @@ public class UIStoreOnChainWalletsController(
                 store.SetPaymentMethodConfig(paymentMethodHandlerDictionary[paymentMethodId], strategy);
                 var storeBlob = store.GetStoreBlob();
                 storeBlob.SetExcluded(paymentMethodId, false);
-                storeBlob.PayJoinEnabled = strategy.IsHotWallet && !(vm.SetupRequest?.PayJoinEnabled is false);
                 store.SetStoreBlob(storeBlob);
             }
             catch
@@ -290,12 +289,9 @@ public class UIStoreOnChainWalletsController(
         }
         else
         {
-            var canUsePayJoin = perm.CanCreateHotWallet && isHotWallet && network.SupportPayJoin;
             vm.SetupRequest = new WalletSetupRequest
             {
-                SavePrivateKeys = isHotWallet,
-                CanUsePayJoin = canUsePayJoin,
-                PayJoinEnabled = canUsePayJoin
+                SavePrivateKeys = isHotWallet
             };
         }
 
@@ -510,8 +506,6 @@ public class UIStoreOnChainWalletsController(
                     SignerEmail = userById.TryGetValue(e.SignerUserId ?? "", out var u) ? u.GetMailboxAddress().ToString() : null,
                 }).ToList(),
             Config = _dataProtector.ProtectString(JToken.FromObject(derivation, handler.Serializer).ToString()),
-            PayJoinEnabled = storeBlob.PayJoinEnabled,
-            CanUsePayJoin = perm.CanCreateHotWallet && network.SupportPayJoin && derivation.IsHotWallet,
             CanUseHotWallet = perm.CanCreateHotWallet,
             StoreName = store.StoreName,
             CanSetupMultiSig = (derivation.AccountKeySettings ?? []).Length > 1,
@@ -555,12 +549,10 @@ public class UIStoreOnChainWalletsController(
         var excludeFilters = storeBlob.GetExcludedPaymentMethods();
         var currentlyEnabled = !excludeFilters.Match(handler.PaymentMethodId);
         var enabledChanged = currentlyEnabled != vm.Enabled;
-        var payjoinChanged = storeBlob.PayJoinEnabled != vm.PayJoinEnabled;
-        var needUpdate = enabledChanged || payjoinChanged;
+        var needUpdate = enabledChanged;
         string errorMessage = null;
 
         if (enabledChanged) storeBlob.SetExcluded(handler.PaymentMethodId, !vm.Enabled);
-        if (payjoinChanged && network.SupportPayJoin) storeBlob.PayJoinEnabled = vm.PayJoinEnabled;
         if (needUpdate) store.SetStoreBlob(storeBlob);
 
         if (derivation.Label != vm.Label ||
@@ -624,15 +616,6 @@ public class UIStoreOnChainWalletsController(
                 {
                     eventAggregator.Publish(new WalletChangedEvent { WalletId = new WalletId(vm.StoreId, network.CryptoCode) });
                     successMessage += $" {vm.CryptoCode} on-chain payments are now {(vm.Enabled ? "enabled" : "disabled")} for this store.";
-                }
-
-                if (payjoinChanged && storeBlob.PayJoinEnabled && network.SupportPayJoin)
-                {
-                    var config = store.GetPaymentMethodConfig<DerivationSchemeSettings>(PaymentTypes.CHAIN.GetPaymentMethodId(network.CryptoCode), paymentMethodHandlerDictionary);
-                    if (config?.IsHotWallet is not true)
-                    {
-                        successMessage += " However, PayJoin will not work, as this isn't a <a href='https://docs.btcpayserver.org/Users/#set-up-a-wallet' class='alert-link' target='_blank'>hot wallet</a>.";
-                    }
                 }
 
                 TempData[WellKnownTempData.SuccessMessage] = successMessage;

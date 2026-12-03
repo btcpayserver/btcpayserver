@@ -914,7 +914,7 @@ namespace BTCPayServer.Tests
         public void CanKeepHotWalletOnConfigUpdate()
         {
             var network = CreateNetworkProvider(ChainName.Regtest).GetNetwork<BTCPayNetwork>("BTC");
-            var handler = new BitcoinLikePaymentHandler(BTC, null, network, null, null, null, null, null);
+            var handler = new BitcoinLikePaymentHandler(BTC, null, network, null, null, null, null);
             DerivationSchemeSettings HotWallet(string xpub) =>
                 new(network.GetDerivationSchemeParser().Parse(xpub), network) { IsHotWallet = true };
             string NewXpub() => new ExtKey().Neuter().GetWif(network.NBitcoinNetwork).ToString();
@@ -1114,27 +1114,6 @@ namespace BTCPayServer.Tests
             Assert.Equal(1, accounting.TxRequired);
             Assert.Equal(accounting.Paid, accounting.TotalDue);
 #pragma warning restore CS0618
-        }
-
-        [Fact]
-        public void DeterministicUTXOSorter()
-        {
-            UTXO CreateRandomUTXO()
-            {
-                return new UTXO() { Outpoint = new OutPoint(RandomUtils.GetUInt256(), RandomUtils.GetUInt32() % 0xff) };
-            }
-            var comparer = Payments.PayJoin.PayJoinEndpointController.UTXODeterministicComparer.Instance;
-            var utxos = Enumerable.Range(0, 100).Select(_ => CreateRandomUTXO()).ToArray();
-            Array.Sort(utxos, comparer);
-            var utxo53 = utxos[53];
-            Array.Sort(utxos, comparer);
-            Assert.Equal(utxo53, utxos[53]);
-            var utxo54 = utxos[54];
-            var utxo52 = utxos[52];
-            utxos = utxos.Where((_, i) => i != 53).ToArray();
-            Array.Sort(utxos, comparer);
-            Assert.Equal(utxo52, utxos[52]);
-            Assert.Equal(utxo54, utxos[53]);
         }
 
         [Fact]

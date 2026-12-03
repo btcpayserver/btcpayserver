@@ -39,7 +39,6 @@ namespace BTCPayServer.Plugins.Bitcoin
                 DefaultSettings = BTCPayDefaultSettings.GetDefaultSettings(chainName),
                 CoinType = chainName == ChainName.Mainnet ? new KeyPath("0'") : new KeyPath("1'"),
                 SupportRBF = true,
-                SupportPayJoin = true,
                 VaultSupported = true,
 #pragma warning disable CS0618 // Type or member is obsolete
                 BlockExplorerLink = defaultTransactionLinkProvider.BlockExplorerLink

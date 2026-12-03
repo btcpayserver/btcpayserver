@@ -7,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using BTCPayServer.Abstractions.Constants;
 using BTCPayServer.Abstractions.Extensions;
-using BTCPayServer.BIP78.Sender;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Data;
 using BTCPayServer.HostedServices;
@@ -15,8 +14,6 @@ using BTCPayServer.Plugins.Wallets;
 using BTCPayServer.Plugins.Wallets.Views.ViewModels;
 using BTCPayServer.Payments;
 using BTCPayServer.Payments.Bitcoin;
-using BTCPayServer.Payments.PayJoin;
-using BTCPayServer.Payments.PayJoin.Sender;
 using BTCPayServer.Services;
 using BTCPayServer.Services.Invoices;
 using BTCPayServer.Services.Wallets;
@@ -46,7 +43,6 @@ namespace BTCPayServer.Controllers.Greenfield
         NBXplorerDashboard nbXplorerDashboard,
         PoliciesSettings policiesSettings,
         UIWalletsController walletsController,
-        PayjoinClient payjoinClient,
         WalletReceiveService walletReceiveService,
         IFeeProviderFactory feeProviderFactory,
         WalletHistogramService walletHistogramService,
@@ -153,14 +149,6 @@ namespace BTCPayServer.Controllers.Greenfield
             }
 
             var bip21 = network.GenerateBIP21(kpi.Address?.ToString(), null);
-            var allowedPayjoin = derivationScheme.IsHotWallet && Store.GetStoreBlob().PayJoinEnabled;
-            if (allowedPayjoin)
-            {
-                var endpoint = Url.ActionAbsolute(Request, nameof(PayJoinEndpointController.Submit), "PayJoinEndpoint",
-                        new { network.CryptoCode }).ToString();
-                bip21.QueryParams.Add(PayjoinClient.BIP21EndpointKey, endpoint);
-            }
-
             return Ok(new OnChainWalletAddressData()
             {
                 Address = kpi.Address?.ToString(),
@@ -443,7 +431,6 @@ namespace BTCPayServer.Controllers.Greenfield
 
             var subtractFeesOutputsCount = new List<int>();
             var subtractFees = request.Destinations.Any(o => o.SubtractFromAmount);
-            int? payjoinOutputIndex = null;
             var sum = 0m;
             var outputs = new List<WalletSendModel.TransactionOutput>();
             for (var index = 0; index < request.Destinations.Count; index++)
@@ -496,13 +483,6 @@ namespace BTCPayServer.Controllers.Greenfield
                     request.AddModelError(transactionRequest => transactionRequest.Destinations[index],
                         "Amount must be specified or destination must be a BIP21 payment link, and greater than 0",
                         this);
-                }
-
-                if (request.ProceedWithBroadcast &&
-                    request.ProceedWithPayjoin &&
-                    bip21?.UnknownParameters?.ContainsKey(PayjoinClient.BIP21EndpointKey) is true)
-                {
-                    payjoinOutputIndex = index;
                 }
 
                 outputs.Add(new WalletSendModel.TransactionOutput()
@@ -580,16 +560,6 @@ namespace BTCPayServer.Controllers.Greenfield
                 });
             }
 
-            var signingContext = new SigningContextModel()
-            {
-                PayJoinBIP21 =
-                    payjoinOutputIndex is null
-                        ? null
-                        : request.Destinations.ElementAt(payjoinOutputIndex.Value).Destination,
-                EnforceLowR = psbt.Suggestions?.ShouldEnforceLowR,
-                ChangeAddress = psbt.ChangeAddress?.ToString()
-            };
-
             var signingKeyStr = await explorerClient
                 .GetMetadataAsync<string>(derivationScheme.AccountDerivation,
                     WellknownMetadataKeys.MasterHDKey);
@@ -614,10 +584,8 @@ namespace BTCPayServer.Controllers.Greenfield
             psbt.PSBT.RebaseKeyPaths(signingKeySettings.AccountKey, rootedKeyPath);
             var accountKey = signingKey.Derive(rootedKeyPath.KeyPath);
 
-            if (signingContext?.EnforceLowR is bool v)
+            if (psbt.Suggestions?.ShouldEnforceLowR is bool v)
                 psbt.PSBT.Settings.SigningOptions.EnforceLowR = v;
-            else if (psbt.Suggestions?.ShouldEnforceLowR is bool v2)
-                psbt.PSBT.Settings.SigningOptions.EnforceLowR = v2;
 
             var changed = psbt.PSBT.PSBTChanged(() => psbt.PSBT.SignAll(derivationScheme.AccountDerivation, accountKey,
                 rootedKeyPath));
@@ -628,7 +596,6 @@ namespace BTCPayServer.Controllers.Greenfield
                     "Impossible to sign the transaction. Probable cause: Incorrect account key path in wallet settings, PSBT already signed.");
             }
 
-            var signedPSBT = psbt.PSBT.Clone();
             psbt.PSBT.Finalize();
             var transaction = psbt.PSBT.ExtractTransaction();
             var transactionHash = transaction.GetHash();
@@ -637,45 +604,9 @@ namespace BTCPayServer.Controllers.Greenfield
                 return Ok(new JValue(transaction.ToHex()));
             }
 
-            if (!string.IsNullOrEmpty(signingContext?.PayJoinBIP21))
-            {
-                try
-                {
-                    payjoinClient.MinimumFeeRate = minRelayFee;
-                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                    var payjoinPSBT = await payjoinClient.RequestPayjoin(
-                        new BitcoinUrlBuilder(signingContext.PayJoinBIP21, network.NBitcoinNetwork),
-                        new PayjoinWallet(derivationScheme),
-                        signedPSBT, cts.Token);
-                    payjoinPSBT.Settings.SigningOptions =
-                        new SigningOptions() { EnforceLowR = !(signingContext?.EnforceLowR is false) };
-                    payjoinPSBT = payjoinPSBT.SignAll(derivationScheme.AccountDerivation, accountKey, rootedKeyPath);
-                    var balanceChange = payjoinPSBT.GetBalance(derivationScheme.AccountDerivation, signingKey, rootedKeyPath);
-                    payjoinPSBT.Finalize();
-                    var payjoinTransaction = payjoinPSBT.ExtractTransaction();
-                    var hash = payjoinTransaction.GetHash();
-                    await walletRepository.AddWalletTransactionAttachment(new WalletId(Store.Id, network.CryptoCode),
-                        hash, Attachment.Payjoin());
-                    var payjoinBroadcast = await explorerClient.BroadcastAsync(payjoinTransaction, cts.Token);
-                    if (IsAcceptedBroadcast(payjoinBroadcast))
-                    {
-                        return BroadcastTransactionResult(hash, balanceChange.GetValue(network));
-                    }
-                }
-                catch (Exception)
-                {
-                    //not a critical thing, payjoin is great if possible, fine if not
-                }
-            }
-
             var broadcastResult = await explorerClient.BroadcastAsync(transaction);
             if (IsAcceptedBroadcast(broadcastResult))
             {
-                if (signingContext?.PayJoinBIP21 is not null)
-                {
-                    var balanceChange = signedPSBT.GetBalance(derivationScheme.AccountDerivation, signingKey, rootedKeyPath);
-                    return BroadcastTransactionResult(transactionHash, balanceChange.GetValue(network));
-                }
                 return await GetOnChainWalletTransaction(storeId, paymentMethodId, transactionHash.ToString());
             }
             else
@@ -686,16 +617,6 @@ namespace BTCPayServer.Controllers.Greenfield
 
         private static bool IsAcceptedBroadcast(BroadcastResult result) =>
             result.Success || result.RPCCode == RPCErrorCode.RPC_TRANSACTION_ALREADY_IN_CHAIN;
-
-        private IActionResult BroadcastTransactionResult(uint256 hash, decimal balanceChange) =>
-            Ok(new OnChainWalletTransactionData
-            {
-                TransactionHash = hash,
-                Amount = balanceChange,
-                Timestamp = DateTimeOffset.UtcNow,
-                Status = TransactionStatus.Unconfirmed,
-                Comment = string.Empty
-            });
 
         [Authorize(Policy = WalletPolicies.CanBroadcastWalletTransactions, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         [HttpPost("~/api/v1/stores/{storeId}/payment-methods/{paymentMethodId}/wallet/transactions/broadcast")]

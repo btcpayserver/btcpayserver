@@ -66,25 +66,6 @@
     else
     {
         <input asp-for="SavePrivateKeys" type="hidden" value="@isHotWallet" />
-
-        @if (Model.CanUsePayJoin)
-        {
-            <div class="form-group mt-3">
-                <label class="d-flex align-items-center">
-                    <input type="checkbox" asp-for="PayJoinEnabled" class="btcpay-toggle me-3" />
-                    <div>
-                        <span text-translate="true">Enable PayJoin</span>
-                        <span asp-validation-for="PayJoinEnabled" class="text-danger"></span>
-                        <p class="text-muted pt-2 mb-0">
-                            <span text-translate="true">PayJoin enhances the privacy for you and your customers. Enabling it gives your customers the option to use PayJoin during checkout.</span>
-                            <a href="https://docs.btcpayserver.org/Payjoin/" target="_blank" rel="noreferrer noopener">
-                                <vc:icon symbol="info" />
-                            </a>
-                        </p>
-                    </div>
-                </label>
-            </div>
-        }
     }
 
     <div class="mb-4">

@@ -83,8 +83,6 @@ namespace BTCPayServer.Client.Models
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public List<PaymentMethodCriteriaData> PaymentMethodCriteria { get; set; }
 
-        public bool? PayJoinEnabled { get; set; }
-
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public bool? ShowPayInWalletButton { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]

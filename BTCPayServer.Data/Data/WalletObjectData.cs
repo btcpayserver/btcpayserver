@@ -23,11 +23,9 @@ namespace BTCPayServer.Data
             public const string Tx = "tx";
             public const string CPFP = "CPFP";
             public const string RBF = "RBF";
-            public const string Payjoin = "payjoin";
             public const string Invoice = "invoice";
             public const string PaymentRequest = "payment-request";
             public const string App = "app";
-            public const string PayjoinExposed = "pj-exposed";
             public const string Payout = "payout";
             public const string PullPayment = "pull-payment";
             public const string Address = "address";

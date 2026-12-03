@@ -140,6 +140,18 @@
             </button>
         </div>
     </div>
+    @if (!string.IsNullOrEmpty(Model.OutputDescriptor))
+    {
+        <div class="form-group wallet-settings__output-descriptor">
+            <label asp-for="OutputDescriptor" class="form-label"></label>
+            <div class="input-group clipboard-button" data-clipboard="@Model.OutputDescriptor">
+                <input asp-for="OutputDescriptor" class="form-control wallet-settings__output-descriptor-value" readonly />
+                <button type="button" class="btn btn-outline-secondary px-3" title="@StringLocalizer["Copy output descriptor"]">
+                    <vc:icon symbol="actions-copy" />
+                </button>
+            </div>
+        </div>
+    }
     @if (!string.IsNullOrEmpty(Model.DerivationSchemeInput) && Model.DerivationSchemeInput != Model.DerivationScheme)
     {
         <div class="form-group">

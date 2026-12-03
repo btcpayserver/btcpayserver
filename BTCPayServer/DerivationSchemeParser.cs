@@ -22,6 +22,70 @@ namespace BTCPayServer
             BtcPayNetwork = expectedNetwork;
         }
 
+        public string GetOutputDescriptor(DerivationSchemeSettings settings)
+        {
+            ArgumentNullException.ThrowIfNull(settings);
+            // Ordinary descriptors do not describe Elements blinding, even when the
+            // script derivation itself looks like a standard Bitcoin strategy.
+            if (BtcPayNetwork.NBXplorerNetwork is not { IsElement: false })
+                return null;
+            if (settings.AccountDerivation is PolicyDerivationStrategy policy)
+                return policy.ToString();
+            if (settings.AccountDerivation is not StandardDerivationStrategyBase ||
+                settings.AccountKeySettings is not { Length: > 0 } keys ||
+                keys.Any(k => k?.AccountKey is null || !k.IsFullySetup()))
+                return null;
+
+            string KeyExpression(ExtPubKey key)
+            {
+                var matches = keys.Where(k => k.AccountKey.ExtPubKey == key).ToArray();
+                if (matches.Length == 0 ||
+                    matches.Any(k => k.GetRootedKeyPath() != matches[0].GetRootedKeyPath()))
+                    return null;
+                return $"[{matches[0].GetRootedKeyPath()}]{key.GetWif(Network)}/**";
+            }
+
+            string ConvertStrategy(DerivationStrategyBase strategy)
+            {
+                if (strategy.AdditionalOptions.Count != 0)
+                    return null;
+                switch (strategy)
+                {
+                    case DirectDerivationStrategy direct:
+                        if (direct.Segwit && !Network.Consensus.SupportSegwit)
+                            return null;
+                        return KeyExpression(direct.Root) is { } key
+                            ? $"{(direct.Segwit ? "wpkh" : "pkh")}({key})" : null;
+                    case TaprootDerivationStrategy taproot:
+                        if (!Network.Consensus.SupportTaproot)
+                            return null;
+                        return KeyExpression(taproot.Root) is { } trKey ? $"tr({trKey})" : null;
+                    case MultisigDerivationStrategy multi:
+                        var expressions = multi.Keys.Select(k => KeyExpression(k.ExtPubKey)).ToArray();
+                        return expressions.Any(k => k is null) ? null :
+                            $"{(multi.LexicographicOrder ? "sortedmulti" : "multi")}({multi.RequiredSignatures},{string.Join(",", expressions)})";
+                    case P2SHDerivationStrategy sh:
+                        return ConvertStrategy(sh.Inner) is { } inner ? $"sh({inner})" : null;
+                    case P2WSHDerivationStrategy wsh:
+                        if (!Network.Consensus.SupportSegwit)
+                            return null;
+                        return ConvertStrategy(wsh.Inner) is { } witness ? $"wsh({witness})" : null;
+                    default:
+                        return null;
+                }
+            }
+
+            if (ConvertStrategy(settings.AccountDerivation) is not { } expression)
+                return null;
+            if (!Miniscript.TryParse(expression, new MiniscriptParsingSettings(Network)
+                {
+                    Dialect = MiniscriptDialect.BIP388,
+                    AllowedParameters = ParameterTypeFlags.None
+                }, out _, out var descriptor))
+                return null;
+            return descriptor.ToString(true);
+        }
+
         [Obsolete("Use ParseOD instead")]
         public (DerivationStrategyBase, RootedKeyPath[]) ParseOutputDescriptor(string str)
         {

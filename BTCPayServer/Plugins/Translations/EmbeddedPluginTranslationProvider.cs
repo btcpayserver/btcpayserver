@@ -39,7 +39,7 @@ public class EmbeddedPluginTranslationProvider(Assembly assembly) : IPluginTrans
             using var reader = new StreamReader(stream);
             var json = JObject.Parse(reader.ReadToEnd());
             result[code] = json.Properties()
-                .Where(p => !p.Name.StartsWith('_') && p.Value.Type == JTokenType.String && !string.IsNullOrEmpty(p.Value.ToString()))
+                .Where(p => !p.Name.StartsWith('_') && p.Value.Type == JTokenType.String && !string.IsNullOrWhiteSpace(p.Value.ToString()))
                 .ToDictionary(p => p.Name.Trim(), p => p.Value.ToString());
         }
         return result;

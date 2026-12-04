@@ -201,7 +201,11 @@ namespace BTCPayServer.Plugins.Translations
                         continue;
 
                     foreach (var kv in translations)
+                    {
+                        if (string.IsNullOrWhiteSpace(kv.Key) || string.IsNullOrWhiteSpace(kv.Value))
+                            continue;
                         merged.TryAdd(kv.Key, kv.Value);
+                    }
                 }
             }
             return merged.Count == 0 ? defaults : new Translations(merged, defaults);
@@ -219,7 +223,7 @@ namespace BTCPayServer.Plugins.Translations
                     new { name = translation.TranslationName }, transaction);
                 if (source is not ("Custom" or "File"))
                     throw new InvalidOperationException("Only custom and file-loaded dictionaries can replace original translations.");
-                await SaveTranslations(conn, transaction, translation.TranslationName, translations);
+                await SaveTranslations(conn, transaction, translation.TranslationName, translations, metadata);
                 if (metadata is not null)
                     await UpdateCustomMetadata(conn, transaction, translation.TranslationName, metadata);
                 await transaction.CommitAsync();
@@ -240,7 +244,7 @@ namespace BTCPayServer.Plugins.Translations
                 if ((originals is not null || metadata is not null) && source != "Custom")
                     throw new InvalidOperationException("Only custom dictionaries have editable original translations and metadata.");
                 if (originals is not null)
-                    await SaveTranslations(conn, transaction, translation.TranslationName, originals);
+                    await SaveTranslations(conn, transaction, translation.TranslationName, originals, metadata);
                 if (metadata is not null)
                     await UpdateCustomMetadata(conn, transaction, translation.TranslationName, metadata);
                 var loaded = await GetTranslations(translation.TranslationName, conn, transaction);
@@ -264,16 +268,18 @@ namespace BTCPayServer.Plugins.Translations
                     new { translationName }, transaction) != 0;
                 if (await UpdateMetadata(conn, transaction, translationName, version, metadata) == 0)
                     throw new InvalidOperationException($"Translation '{translationName}' is not a downloaded language pack.");
-                await SaveTranslations(conn, transaction, translationName, translations);
+                await SaveTranslations(conn, transaction, translationName, translations, metadata);
                 await transaction.CommitAsync();
             }
             await RefreshTranslations();
             return created;
         }
 
-        async Task SaveTranslations(DbConnection conn, DbTransaction transaction, string translationName, Translations translations)
+        async Task SaveTranslations(DbConnection conn, DbTransaction transaction, string translationName, Translations translations, LanguageMetadata? metadata = null)
         {
-            await ReplaceTranslations(conn, transaction, translationName, translations, await GetDefaultTranslations(), false);
+            metadata ??= ResolveMetadata(translationName, await GetTranslations(conn, transaction));
+            var fallback = await GetPluginTranslations(metadata.Code, await GetDefaultTranslations());
+            await ReplaceTranslations(conn, transaction, translationName, translations, fallback, false);
         }
 
         static async Task ReplaceTranslations(DbConnection conn, DbTransaction transaction, string translationName, Translations translations, Translations originals, bool overrides)

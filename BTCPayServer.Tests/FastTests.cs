@@ -263,6 +263,20 @@ namespace BTCPayServer.Tests
             CanParseDecimalsCore("{\"qty\": \"6.1e-7\"}", 6.1e-7m);
         }
 
+        [Theory]
+        [InlineData("https://lnd:secret@lnd.example.com:8080/", "https://***@lnd.example.com:8080/")]
+        [InlineData("https://bob@host.example.com/path/bob", "https://***@host.example.com/path/bob")]
+        [InlineData("https://user:p%C3%A9ss@host.example.com/x?q=user", "https://***@host.example.com/x?q=user")]
+        [InlineData("https://host.example.com/path/bob", "https://host.example.com/path/bob")]
+        public void CanRemoveUserInfo(string uri, string expected)
+        {
+            var actual = new Uri(uri).RemoveUserInfo();
+            Assert.Equal(expected, actual);
+            Assert.DoesNotContain("secret", actual);
+            Assert.DoesNotContain("p%C3%A9ss", actual);
+            Assert.DoesNotContain("péss", actual);
+        }
+
         [Fact]
         public void CanInterpolateOrBound()
         {

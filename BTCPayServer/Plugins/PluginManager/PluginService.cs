@@ -149,18 +149,18 @@ namespace BTCPayServer.Plugins
             return manifest;
         }
 
-        internal async Task<AvailablePlugin> ResolveRemotePlugin(string pluginIdentifier, string version, VersionCondition condition)
+        internal async Task<AvailablePlugin> ResolveRemotePlugin(string pluginIdentifier, string version, VersionCondition condition, CancellationToken cancellationToken = default)
         {
             string btcpayVersion = GetShortBtcpayVersion();
             var versions = await _pluginBuilderClient.GetPluginVersionsForDownload(pluginIdentifier,
-                btcpayVersion, _policiesSettings.PluginPreReleases, includeAllVersions: true);
+                btcpayVersion, _policiesSettings.PluginPreReleases, includeAllVersions: true, cancellationToken: cancellationToken);
             var compatiblePlugins = versions
                 .Select(v => v.ManifestInfo?.ToObject<AvailablePlugin>());
             var selectedVersion = SelectCompatiblePluginVersion(pluginIdentifier, version, condition, compatiblePlugins);
 
             var pluginSelector = $"[{Uri.EscapeDataString(pluginIdentifier)}]";
             var selectedVersionParameter = Uri.EscapeDataString(selectedVersion.ToString());
-            var publishedVersion = await _pluginBuilderClient.GetPlugin(pluginSelector, selectedVersionParameter);
+            var publishedVersion = await _pluginBuilderClient.GetPlugin(pluginSelector, selectedVersionParameter, cancellationToken);
             if (publishedVersion is null)
                 throw new InvalidDataException($"Plugin version not found for {pluginIdentifier} {selectedVersion}.");
             if (publishedVersion.ManifestInfo is null)
@@ -174,7 +174,7 @@ namespace BTCPayServer.Plugins
             return manifest;
         }
 
-        internal async Task DownloadResolvedPlugin(string pluginIdentifier, AvailablePlugin manifest)
+        internal async Task DownloadResolvedPlugin(string pluginIdentifier, AvailablePlugin manifest, CancellationToken cancellationToken = default)
         {
             var dest = _dataDirectories.Value.PluginDir;
             var filedest = Path.Join(dest, pluginIdentifier + ".btcpay");
@@ -182,13 +182,13 @@ namespace BTCPayServer.Plugins
             var pluginSelector = $"[{Uri.EscapeDataString(pluginIdentifier)}]";
             var selectedVersionParameter = Uri.EscapeDataString(manifest.Version.ToString());
             var url = $"api/v1/plugins/{pluginSelector}/versions/{selectedVersionParameter}/download";
-            using var resp2 = await _pluginBuilderClient.HttpClient.GetAsync(url);
+            using var resp2 = await _pluginBuilderClient.HttpClient.GetAsync(url, cancellationToken);
             resp2.EnsureSuccessStatusCode();
             Directory.CreateDirectory(dest);
             await using var fs = new FileStream(filedest, FileMode.Create, FileAccess.ReadWrite);
-            await resp2.Content.CopyToAsync(fs);
-            await fs.FlushAsync();
-            await File.WriteAllTextAsync(filemanifestdest, JsonConvert.SerializeObject(manifest, Formatting.Indented));
+            await resp2.Content.CopyToAsync(fs, cancellationToken);
+            await fs.FlushAsync(cancellationToken);
+            await File.WriteAllTextAsync(filemanifestdest, JsonConvert.SerializeObject(manifest, Formatting.Indented), cancellationToken);
         }
 
         internal static Version SelectCompatiblePluginVersion(

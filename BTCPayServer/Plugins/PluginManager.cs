@@ -327,7 +327,23 @@ namespace BTCPayServer.Plugins
 				}
             }
 
-            pluginLoadingContexts.TopologicalSort();
+            try
+            {
+                pluginLoadingContexts.TopologicalSort();
+            }
+            catch (Exception e) when (pluginLoadingContexts.Any(plugin => !plugin.Instance.SystemPlugin))
+            {
+                logger.LogError(e, "Plugin dependency sorting failed, disabling all external plugins.");
+                foreach (var plugin in pluginLoadingContexts.Where(plugin => !plugin.Instance.SystemPlugin))
+                {
+                    plugin.Phase = PluginLifecyclePhase.PluginValidation;
+                    RecordPluginFailure(plugin, e, PluginFailureAttribution.PossiblyInvolvedCulpritUnknown);
+                    toDisable.Add(plugin);
+                }
+                foreach (var plugin in toDisable.DistinctBy(plugin => plugin.Identifier, StringComparer.OrdinalIgnoreCase))
+                    DisablePlugin(plugin);
+                throw new ConfigException("Plugin dependency sorting failed. All external plugins will be disabled and the server will restart.");
+            }
             var loadedPlugins = new List<PluginLoadingContext>();
             foreach (var preloadedPlugin in pluginLoadingContexts)
             {

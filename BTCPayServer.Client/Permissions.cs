@@ -13,6 +13,8 @@ namespace BTCPayServer.Client
         public const string CanUseInternalLightningNode = "btcpay.server.canuseinternallightningnode";
         public const string CanUseLightningNodeInStore = "btcpay.store.canuselightningnode";
         public const string CanModifyServerSettings = "btcpay.server.canmodifyserversettings";
+        public const string CanViewPlugins = "btcpay.server.canviewplugins";
+        public const string CanManagePlugins = "btcpay.server.canmanageplugins";
         public const string CanModifyStoreSettings = "btcpay.store.canmodifystoresettings";
         public const string CanModifyWebhooks = "btcpay.store.webhooks.canmodifywebhooks";
         public const string CanSendStoreEmail = "btcpay.store.cansendstoreemails";

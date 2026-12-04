@@ -23,6 +23,12 @@ public class PluginManagerPlugin : BaseBTCPayServerPlugin
         services.AddHttpClient<PluginBuilderClient>((provider, httpClient) =>
             ConfigurePluginBuilderClient(provider.GetRequiredService<PoliciesSettings>(), httpClient));
         services.AddTransient<PluginService>();
+        services.AddTransient<PluginManagementService>();
+        services.AddHttpClient(PluginManagementService.DownloadClientName, client =>
+                client.Timeout = TimeSpan.FromMinutes(5))
+            .UseSSRFProtection()
+            .ConfigurePrimaryHttpMessageHandler((handler, _) =>
+                ((SocketsHttpHandler)handler).AllowAutoRedirect = false);
         services.AddScheduledTask<PluginUpdateFetcher>(TimeSpan.FromDays(1));
         services.AddSingleton<INotificationHandler, PluginUpdateNotification.Handler>();
         services.AddStaticSearch([

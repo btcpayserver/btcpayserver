@@ -1,0 +1,267 @@
+{
+  "tags": [
+    {
+      "name": "Plugins",
+      "description": "Administrator-only management of external plugins. Plugins run with server privileges. Changes take effect after restart."
+    }
+  ],
+  "paths": {
+    "/api/v1/server/plugins": {
+      "get": {
+        "operationId": "Plugins_GetPlugins",
+        "tags": ["Plugins"],
+        "summary": "Get local plugin state",
+        "security": [{"API_Key": ["btcpay.server.canviewplugins"], "Basic": []}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/PluginManagementResult"},
+          "401": {"description": "Authentication required."},
+          "403": {"description": "Administrator account and read permission required."},
+          "503": {"$ref": "#/components/responses/PluginManagementUnavailable"}
+        }
+      }
+    },
+    "/api/v1/server/plugins/{pluginId}": {
+      "parameters": [{"$ref": "#/components/parameters/PluginId"}],
+      "get": {
+        "operationId": "Plugins_GetPlugin",
+        "tags": ["Plugins"],
+        "summary": "Get one local plugin",
+        "security": [{"API_Key": ["btcpay.server.canviewplugins"], "Basic": []}],
+        "responses": {
+          "200": {
+            "description": "Plugin state and diagnostics.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PluginData"}}}
+          },
+          "401": {"description": "Authentication required."},
+          "403": {"description": "Administrator account and read permission required."},
+          "404": {"description": "plugin-not-found, or system-plugin for a hidden built-in plugin.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProblemDetails"}}}},
+          "422": {"$ref": "#/components/responses/PluginManagementValidationError"},
+          "503": {"$ref": "#/components/responses/PluginManagementUnavailable"}
+        }
+      },
+      "delete": {
+        "operationId": "Plugins_UninstallPlugin",
+        "tags": ["Plugins"],
+        "summary": "Stage plugin removal",
+        "description": "Removes plugin files, not settings or database records. Required dependents must be removed first.",
+        "security": [{"API_Key": ["btcpay.server.canmanageplugins"], "Basic": []}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/PluginManagementResult"},
+          "401": {"description": "Authentication required."},
+          "403": {"description": "Management access denied or a system plugin was targeted."},
+          "404": {"$ref": "#/components/responses/PluginNotFound"},
+          "409": {"$ref": "#/components/responses/PluginManagementConflict"},
+          "422": {"$ref": "#/components/responses/PluginManagementValidationError"},
+          "503": {"$ref": "#/components/responses/PluginManagementUnavailable"}
+        }
+      }
+    },
+    "/api/v1/server/plugins/{pluginId}/install": {
+      "parameters": [{"$ref": "#/components/parameters/PluginId"}],
+      "post": {
+        "operationId": "Plugins_InstallPlugin",
+        "tags": ["Plugins"],
+        "summary": "Stage a catalog or download-URL installation",
+        "description": "Catalog installs resolve dependencies automatically; URL installs do not. Updates preserve disabled state.",
+        "security": [{"API_Key": ["btcpay.server.canmanageplugins"], "Basic": []}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InstallPluginRequest"}}}
+        },
+        "responses": {
+          "200": {"$ref": "#/components/responses/PluginManagementResult"},
+          "400": {"description": "plugin-dependency-error, plugin-installation-failed, or invalid-plugin-redirect.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProblemDetails"}}}},
+          "401": {"description": "Authentication required."},
+          "403": {"description": "Management access denied or a system plugin was targeted."},
+          "404": {"description": "plugin-not-found: plugin absent from the catalog.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProblemDetails"}}}},
+          "409": {"$ref": "#/components/responses/PluginManagementConflict"},
+          "422": {"$ref": "#/components/responses/PluginManagementValidationError"},
+          "503": {"$ref": "#/components/responses/PluginManagementUnavailable"}
+        }
+      }
+    },
+    "/api/v1/server/plugins/{pluginId}/upload": {
+      "parameters": [{"$ref": "#/components/parameters/PluginId"}],
+      "post": {
+        "operationId": "Plugins_UploadPlugin",
+        "tags": ["Plugins"],
+        "summary": "Stage an uploaded plugin package",
+        "description": "Upload `{pluginId}.btcpay` (maximum 100 MiB), containing `{pluginId}.dll` at the archive root.",
+        "security": [{"API_Key": ["btcpay.server.canmanageplugins"], "Basic": []}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {"file": {"type": "string", "format": "binary"}}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {"$ref": "#/components/responses/PluginManagementResult"},
+          "401": {"description": "Authentication required."},
+          "403": {"description": "Management access denied or a system plugin was targeted."},
+          "409": {"$ref": "#/components/responses/PluginManagementConflict"},
+          "413": {"description": "Upload too large."},
+          "422": {"$ref": "#/components/responses/PluginManagementValidationError"},
+          "503": {"$ref": "#/components/responses/PluginManagementUnavailable"}
+        }
+      }
+    },
+    "/api/v1/server/plugins/{pluginId}/enable": {
+      "parameters": [{"$ref": "#/components/parameters/PluginId"}],
+      "post": {
+        "operationId": "Plugins_EnablePlugin",
+        "tags": ["Plugins"],
+        "summary": "Stage plugin enabling",
+        "security": [{"API_Key": ["btcpay.server.canmanageplugins"], "Basic": []}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/PluginManagementResult"},
+          "401": {"description": "Authentication required."},
+          "403": {"description": "Management access denied or a system plugin was targeted."},
+          "404": {"$ref": "#/components/responses/PluginNotFound"},
+          "409": {"$ref": "#/components/responses/PluginManagementConflict"},
+          "422": {"$ref": "#/components/responses/PluginManagementValidationError"},
+          "503": {"$ref": "#/components/responses/PluginManagementUnavailable"}
+        }
+      }
+    },
+    "/api/v1/server/plugins/{pluginId}/disable": {
+      "parameters": [{"$ref": "#/components/parameters/PluginId"}],
+      "post": {
+        "operationId": "Plugins_DisablePlugin",
+        "tags": ["Plugins"],
+        "summary": "Stage plugin disabling",
+        "description": "Required dependents must be disabled first.",
+        "security": [{"API_Key": ["btcpay.server.canmanageplugins"], "Basic": []}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/PluginManagementResult"},
+          "401": {"description": "Authentication required."},
+          "403": {"description": "Management access denied or a system plugin was targeted."},
+          "404": {"$ref": "#/components/responses/PluginNotFound"},
+          "409": {"$ref": "#/components/responses/PluginManagementConflict"},
+          "422": {"$ref": "#/components/responses/PluginManagementValidationError"},
+          "503": {"$ref": "#/components/responses/PluginManagementUnavailable"}
+        }
+      }
+    },
+    "/api/v1/server/plugins/{pluginId}/pending": {
+      "parameters": [{"$ref": "#/components/parameters/PluginId"}],
+      "delete": {
+        "operationId": "Plugins_CancelPluginChanges",
+        "tags": ["Plugins"],
+        "summary": "Cancel pending changes for one plugin",
+        "description": "Does not cancel dependencies staged alongside this plugin.",
+        "security": [{"API_Key": ["btcpay.server.canmanageplugins"], "Basic": []}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/PluginManagementResult"},
+          "401": {"description": "Authentication required."},
+          "403": {"description": "Management access denied or a system plugin was targeted."},
+          "422": {"$ref": "#/components/responses/PluginManagementValidationError"},
+          "503": {"$ref": "#/components/responses/PluginManagementUnavailable"}
+        }
+      }
+    },
+    "/api/v1/server/restart": {
+      "post": {
+        "operationId": "Plugins_RestartServer",
+        "tags": ["Plugins"],
+        "summary": "Request a server restart",
+        "description": "Applies all pending plugin changes. Stops the application; deployment supervision must start it again.",
+        "security": [{"API_Key": ["btcpay.server.canmanageplugins"], "Basic": []}],
+        "responses": {
+          "200": {"description": "Shutdown requested."},
+          "401": {"description": "Authentication required."},
+          "403": {"description": "Administrator account and management permission required."}
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "PluginId": {
+        "name": "pluginId",
+        "in": "path",
+        "required": true,
+        "description": "Plugin assembly identifier, not the catalog slug.",
+        "schema": {"type": "string", "maxLength": 200}
+      }
+    },
+    "responses": {
+      "PluginManagementResult": {
+        "description": "Current plugin state and pending changes.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PluginManagementData"}}}
+      },
+      "PluginManagementValidationError": {
+        "description": "Invalid request or package.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ValidationProblemDetails"}}}
+      },
+      "PluginManagementConflict": {
+        "description": "plugin-pending-conflict: cancel pending changes first. plugin-required: another plugin depends on this one.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProblemDetails"}}}
+      },
+      "PluginManagementUnavailable": {
+        "description": "plugin-source-unavailable, invalid-plugin-metadata, or plugin-storage-unavailable.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProblemDetails"}}}
+      },
+      "PluginNotFound": {
+        "description": "plugin-not-found: plugin not installed.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProblemDetails"}}}
+      }
+    },
+    "schemas": {
+      "InstallPluginRequest": {
+        "type": "object",
+        "properties": {
+          "version": {"type": "string", "nullable": true, "description": "Exact catalog version; omit for latest compatible. Cannot be combined with downloadUrl."},
+          "downloadUrl": {"type": "string", "format": "uri", "nullable": true, "description": "Direct HTTP(S) package URL (maximum 100 MiB). Omit to use the configured catalog."}
+        }
+      },
+      "PluginManagementData": {
+        "type": "object",
+        "properties": {
+          "plugins": {"type": "array", "items": {"$ref": "#/components/schemas/PluginData"}},
+          "restartRequired": {"type": "boolean", "description": "Pending plugin changes require a restart."}
+        }
+      },
+      "PluginData": {
+        "type": "object",
+        "properties": {
+          "identifier": {"type": "string"},
+          "name": {"type": "string", "nullable": true},
+          "loaded": {"type": "boolean", "description": "Currently running."},
+          "present": {"type": "boolean", "description": "Plugin files are installed, but may not be loaded."},
+          "staged": {"type": "boolean", "description": "A package is staged; see pendingActions for queued changes."},
+          "disabled": {"type": "boolean", "description": "Disabled before pending changes are applied."},
+          "version": {"type": "string", "nullable": true, "description": "Known local version, or null if unknown."},
+          "loadedVersion": {"type": "string", "nullable": true},
+          "stagedVersion": {"type": "string", "nullable": true, "description": "Staged version, or null if unknown."},
+          "dependencies": {"type": "array", "nullable": true, "items": {"$ref": "#/components/schemas/PluginDependencyData"}, "description": "Null if unknown."},
+          "pendingActions": {"type": "array", "items": {"type": "string"}, "description": "Queued actions in order: install, enable, disable, or delete."},
+          "failure": {"nullable": true, "allOf": [{"$ref": "#/components/schemas/PluginFailureData"}]}
+        }
+      },
+      "PluginDependencyData": {
+        "type": "object",
+        "properties": {
+          "identifier": {"type": "string"},
+          "condition": {"type": "string", "nullable": true}
+        }
+      },
+      "PluginFailureData": {
+        "type": "object",
+        "properties": {
+          "timestamp": {"$ref": "#/components/schemas/UnixTimestamp"},
+          "pluginVersion": {"type": "string", "nullable": true},
+          "btcpayVersion": {"type": "string"},
+          "phase": {"type": "string", "description": "Lifecycle phase of the failure."},
+          "attribution": {"type": "string", "description": "Confirmed or PossiblyInvolvedCulpritUnknown."},
+          "details": {"type": "string", "description": "Full diagnostics, including any stack trace. May contain sensitive information."}
+        }
+      }
+    }
+  }
+}

@@ -31,6 +31,7 @@ namespace BTCPayServer.Plugins.Translations
         ApplicationDbContextFactory contextFactory,
         ISettingsAccessor<PoliciesSettings> settingsAccessor,
         IEnumerable<IDefaultTranslationProvider> defaultTranslationProviders,
+        IEnumerable<IPluginTranslationProvider> pluginTranslationProviders,
         IMemoryCache memoryCache)
     {
         public record LoadedTranslations(Translations Translations, Translations Originals, Translations Overrides, string LangName, LanguageMetadata LanguageMetadata);
@@ -143,16 +144,18 @@ namespace BTCPayServer.Plugins.Translations
             translationName = string.IsNullOrEmpty(translationName) ? Translations.DefaultLanguage : translationName;
             var metadata = ResolveMetadata(translationName, await GetTranslations(conn, transaction));
             var defaults = await GetDefaultTranslations();
+            var pluginLayer = await GetPluginTranslations(metadata.Code, defaults);
             var originals = new Translations(
                 await conn.QueryAsync<KeyValuePair<string, string?>>(
                     "SELECT sentence AS key, translation AS value FROM lang_translations WHERE dict_id=@translationName",
-                    new { translationName }, transaction), defaults);
+                    new { translationName }, transaction), pluginLayer);
             var overrides = new Translations(
                 await conn.QueryAsync<KeyValuePair<string, string?>>(
                     "SELECT sentence AS key, translation AS value FROM lang_translation_overrides WHERE dict_id=@translationName",
                     new { translationName }, transaction));
             return new LoadedTranslations(overrides.WithFallback(originals), originals, overrides, translationName, metadata);
         }
+
 
         async Task<Translations> GetDefaultTranslations()
         {
@@ -167,6 +170,41 @@ namespace BTCPayServer.Plugins.Translations
                 }
             }
             return new Translations(additionalDefault, defaultDict);
+        }
+
+        async Task<Translations> GetPluginTranslations(string? code, Translations defaults)
+        {
+            if (string.IsNullOrWhiteSpace(code) || code.Equals("en", StringComparison.OrdinalIgnoreCase))
+                return defaults;
+
+            var codes = new List<string> { code };
+            var dash = code.IndexOf('-');
+            if (dash > 0)
+                codes.Add(code[..dash]); // "fr-FR" -> "fr"
+
+            var merged = new Dictionary<string, string?>();
+            foreach (var c in codes)
+            {
+                foreach (var provider in pluginTranslationProviders)
+                {
+                    IReadOnlyDictionary<string, string>? translations;
+                    try
+                    {
+                        translations = await provider.GetTranslations(c);
+                    }
+                    catch (Exception e)
+                    {
+                        logger.LogWarning(e, "Plugin translation provider {Provider} failed for {Code}", provider.GetType().Name, c);
+                        continue;
+                    }
+                    if (translations is null)
+                        continue;
+
+                    foreach (var kv in translations)
+                        merged.TryAdd(kv.Key, kv.Value);
+                }
+            }
+            return merged.Count == 0 ? defaults : new Translations(merged, defaults);
         }
 
         public async Task Save(Translation translation, Translations translations, LanguageMetadata? metadata = null)

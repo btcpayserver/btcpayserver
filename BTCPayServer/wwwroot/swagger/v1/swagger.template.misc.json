@@ -1,5 +1,46 @@
 {
     "paths": {
+        "/swagger/v1/swagger.json": {
+            "get": {
+                "tags": [
+                    "Miscelleneous"
+                ],
+                "summary": "Get the OpenAPI document",
+                "description": "Get this instance's OpenAPI JSON document. Any valid API key is accepted.",
+                "operationId": "Misc_GetOpenApiDocument",
+                "responses": {
+                    "200": {
+                        "description": "The OpenAPI document",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication is missing or invalid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "API_Key": []
+                    },
+                    {
+                        "Basic": []
+                    }
+                ]
+            }
+        },
         "/misc/rate-sources": {
             "get": {
                 "tags": [

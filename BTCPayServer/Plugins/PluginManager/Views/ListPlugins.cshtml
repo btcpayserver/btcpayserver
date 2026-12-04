@@ -1,90 +1,309 @@
 @model InstalledPluginsViewModel
 @{
     ViewData.SetTitle(StringLocalizer["Installed Plugins"]);
+    var hasPendingActions = Model.Plugins.Any(plugin => plugin.PendingAction is not null);
+    var hasDisabledPluginsToUninstall = Model.Plugins.Any(plugin =>
+        plugin.IsDisabled && plugin.PendingAction != PluginPendingAction.Uninstall);
+    var pluginRows = Model.Plugins.Select((plugin, index) => (plugin, index));
+    var updateDependenciesMessage = StringLocalizer["BTCPay Server will try to download the required dependencies before scheduling this update."].Value;
+
+    string GetUpdateActionLabel(InstalledPluginRowViewModel plugin) => (plugin.IsDisabled, plugin.UpdateDependenciesMet) switch
+    {
+        (true, true) => StringLocalizer["Update and enable"].Value,
+        (true, false) => StringLocalizer["Schedule update and enable"].Value,
+        (false, true) => StringLocalizer["Update"].Value,
+        _ => StringLocalizer["Schedule update"].Value
+    };
 }
 
-<style>
-    .version-switch .nav-link { display: inline; }
-    .version-switch .nav-link.active { display: none; }
-</style>
-
-<partial name="_StatusMessage" />
-
-@if (Model.PendingActions.Any())
-{
-    <div class="alert alert-info mb-4 d-flex align-items-center justify-content-between">
-        <span text-translate="true">You need to restart BTCPay Server in order to update your active plugins.</span>
-        <form method="post" asp-area="@MaintenancePlugin.Area" asp-controller="UIMaintenance" asp-action="Maintenance" class="mt-2">
-            <button type="submit" name="command" value="soft-restart" class="btn btn-info" text-translate="true">Restart now</button>
-        </form>
+<div class="installed-plugins">
+    <div class="sticky-header">
+        <vc:title-header />
+        <button id="page-primary"
+                type="button"
+                class="btn btn-primary installed-plugins__upload"
+                data-bs-toggle="modal"
+                data-bs-target="#upload-plugin-modal"
+                text-translate="true">Upload plugin</button>
     </div>
-}
 
-@if (Model.DisabledPlugins.Any())
-{
-    <div class="alert alert-danger mb-4 d-flex align-items-center justify-content-between">
-        <span text-translate="true">Some plugins were disabled due to fatal errors. They may be incompatible with this version of BTCPay Server.</span>
-        <form method="post" asp-action="UnInstallAllDisabledPlugin" class="mt-2">
-            <button type="submit" class="btn btn-danger" text-translate="true">Uninstall all disabled plugins</button>
-        </form>
-    </div>
-}
+    <partial name="_StatusMessage" />
 
-<div class="d-flex flex-column gap-5">
-@if (Model.DisabledPlugins.Any())
-{
-    <section>
-        <h3 class="mb-4" text-translate="true">Disabled Plugins</h3>
-        <ul class="list-group list-group-flush d-inline-block">
-            @foreach (var plugin in Model.DisabledPlugins)
-            {
-                <li id="@plugin.Identifier" class="list-group-item px-0">
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                        <span>
-                            @plugin.Identifier
-                            @if (plugin.DisabledVersion is not null)
-                            {
-                                <span>(@plugin.DisabledVersion)</span>
-                            }
-                            @if (plugin.RecommendedUpdateVersion is not null)
-                            {
-                                <span class="badge bg-info ms-2">@plugin.RecommendedUpdateVersion <span text-translate="true">available</span></span>
-                            }
-                        </span>
-                        <div class="d-flex flex-wrap gap-2">
-                            @foreach (var action in plugin.Actions)
-                            {
-                                if (string.IsNullOrEmpty(action.FormAction))
-                                {
-                                    <button type="button" class="@action.CssClass" disabled title="@(string.IsNullOrEmpty(action.Tooltip) ? null : StringLocalizer[action.Tooltip].Value)">@StringLocalizer[action.Label]</button>
-                                }
-                                else
-                                {
-                                    <form method="post" asp-action="@action.FormAction">
-                                        <input type="hidden" name="plugin" value="@plugin.Identifier" />
-                                        @if (!string.IsNullOrEmpty(action.Version))
+    @if (hasPendingActions)
+    {
+        <div class="alert alert-info mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <span text-translate="true">You need to restart BTCPay Server for the pending plugin changes to take effect.</span>
+            <form method="post" asp-area="@MaintenancePlugin.Area" asp-controller="UIMaintenance" asp-action="Maintenance">
+                <button type="submit" name="command" value="soft-restart" class="btn btn-info text-nowrap" text-translate="true">Restart now</button>
+            </form>
+        </div>
+    }
+
+    @if (hasDisabledPluginsToUninstall)
+    {
+        <div class="alert alert-danger mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <span text-translate="true">Some plugins were disabled due to fatal errors. They may be incompatible with this version of BTCPay Server.</span>
+            <form method="post" asp-action="UnInstallAllDisabledPlugin">
+                <button type="submit" class="btn btn-danger text-nowrap" text-translate="true">Uninstall all disabled plugins</button>
+            </form>
+        </div>
+    }
+
+    @if (Model.Plugins.Any())
+    {
+        <div class="installed-plugins__table table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th text-translate="true">Plugin</th>
+                        <th class="text-nowrap" text-translate="true">Version</th>
+                        <th class="actions-col" text-translate="true">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var (plugin, index) in pluginRows)
+                    {
+                        var pluginName = string.IsNullOrWhiteSpace(plugin.Name) ? plugin.Identifier : plugin.Name;
+                        var pendingActionLabel = plugin.PendingAction switch
+                        {
+                            PluginPendingAction.Install => StringLocalizer["Installation pending"].Value,
+                            PluginPendingAction.Update => StringLocalizer["Update pending"].Value,
+                            PluginPendingAction.UpdateAndEnable => StringLocalizer["Update and enable pending"].Value,
+                            PluginPendingAction.Enable => StringLocalizer["Enable pending"].Value,
+                            PluginPendingAction.Disable => StringLocalizer["Disable pending"].Value,
+                            PluginPendingAction.Uninstall => StringLocalizer["Uninstall pending"].Value,
+                            PluginPendingAction.Change => StringLocalizer["Change pending"].Value,
+                            _ => null
+                        };
+                        <tr id="@plugin.Identifier" class="installed-plugins__row">
+                            <td>
+                                <div class="d-flex flex-wrap align-items-center gap-2 text-break installed-plugins__status">
+                                    @if (!string.IsNullOrEmpty(plugin.PluginDetailsUrl))
+                                    {
+                                        <a href="@plugin.PluginDetailsUrl"
+                                           target="_blank"
+                                           rel="noopener noreferrer"
+                                           class="fw-semibold installed-plugins__details-link">
+                                            @pluginName<span class="visually-hidden" text-translate="true"> (opens in a new window)</span>
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="fw-semibold">@pluginName</span>
+                                    }
+                                    @if (plugin.IsDisabled)
+                                    {
+                                        @if (plugin.Failure is not null)
                                         {
-                                            <input type="hidden" name="version" value="@action.Version" />
+                                            var failureLabel = StringLocalizer["Failure details"].Value;
+                                            <button type="button"
+                                                    class="badge bg-danger d-inline-flex align-items-center gap-1 py-1 border-0 focus-ring focus-ring-danger plugin-failure__trigger"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#plugin-failure-@index"
+                                                    title="@failureLabel"
+                                                    aria-haspopup="dialog">
+                                                <span text-translate="true">Disabled</span>
+                                                <span class="d-inline-flex" aria-hidden="true">
+                                                    <vc:icon symbol="info" css-class="text-reset" />
+                                                </span>
+                                                <span class="visually-hidden">@StringLocalizer["{0}: {1}", failureLabel, pluginName]</span>
+                                            </button>
                                         }
-                                        <button type="submit" class="@action.CssClass" title="@(string.IsNullOrEmpty(action.Tooltip) ? null : StringLocalizer[action.Tooltip].Value)">@StringLocalizer[action.Label]</button>
-                                    </form>
-                                }
+                                        else
+                                        {
+                                            <span class="badge bg-danger" text-translate="true">Disabled</span>
+                                        }
+                                    }
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap align-items-center gap-2 installed-plugins__version">
+                                    @if (plugin.InstalledVersion is not null)
+                                    {
+                                        <span class="visually-hidden" text-translate="true">Installed version:</span>
+                                        <span>@plugin.InstalledVersion</span>
+                                    }
+                                    else if (plugin.IsDisabled)
+                                    {
+                                        <span class="visually-hidden" text-translate="true">Installed version:</span>
+                                        <span text-translate="true">Unknown</span>
+                                    }
+                                    else if (plugin.PendingVersion is null)
+                                    {
+                                        <span aria-label="@StringLocalizer["Not applicable"]">&mdash;</span>
+                                    }
+
+                                    @if (plugin.PendingVersion is not null)
+                                    {
+                                        @if (plugin.InstalledVersion is not null || plugin.IsDisabled)
+                                        {
+                                            <span class="text-muted" aria-hidden="true">&rarr;</span>
+                                        }
+                                        <span class="visually-hidden" text-translate="true">Pending version:</span>
+                                        <span>@plugin.PendingVersion</span>
+                                    }
+                                    else if (plugin.PendingAction is null && plugin.AvailableVersion is not null)
+                                    {
+                                        <span class="text-muted" aria-hidden="true">&rarr;</span>
+                                        <span class="visually-hidden" text-translate="true">Available version:</span>
+                                        <span>@plugin.AvailableVersion</span>
+                                        @if (plugin.UpdateReleaseNotes is not null)
+                                        {
+                                            var notesLabel = StringLocalizer["Release notes"].Value;
+                                            <button type="button"
+                                                    class="badge bg-info d-inline-flex align-items-center gap-1 py-1 border-0 focus-ring focus-ring-info installed-plugins__release-notes-trigger"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#plugin-release-notes-@index"
+                                                    title="@notesLabel"
+                                                    aria-haspopup="dialog">
+                                                <span text-translate="true">Update available</span>
+                                                <span class="d-inline-flex" aria-hidden="true">
+                                                    <vc:icon symbol="info" css-class="text-reset" />
+                                                </span>
+                                                <span class="visually-hidden">@StringLocalizer["{0}: {1}", notesLabel, pluginName]</span>
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-info" text-translate="true">Update available</span>
+                                        }
+                                    }
+                                    @if (pendingActionLabel is not null)
+                                    {
+                                        <span class="badge bg-warning text-black">@pendingActionLabel</span>
+                                    }
+                                </div>
+                            </td>
+                            <td class="actions-col">
+                                <div class="d-inline-flex align-items-center justify-content-end gap-1 installed-plugins__actions">
+                                    @if (plugin.PendingAction is not null)
+                                    {
+                                        <form method="post" asp-action="CancelPluginCommands" class="d-inline-flex">
+                                            <input type="hidden" name="plugin" value="@plugin.Identifier" />
+                                            <button type="submit"
+                                                    class="btn btn-link p-2 text-secondary installed-plugins__action"
+                                                    data-bs-toggle="tooltip"
+                                                    title="@StringLocalizer["Cancel pending change"]"
+                                                    aria-label="@StringLocalizer["Cancel pending change: {0}", pluginName]">
+                                                <vc:icon symbol="actions-remove" css-class="ms-0" />
+                                            </button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        @if (plugin.AvailableVersion is not null)
+                                        {
+                                            var updateActionLabel = GetUpdateActionLabel(plugin);
+                                            var hasReleaseNotes = plugin.UpdateReleaseNotes is not null;
+                                            <form method="post" asp-action="InstallPlugin" class="d-inline-flex" id="@(hasReleaseNotes ? $"plugin-update-form-{index}" : null)">
+                                                <input type="hidden" name="plugin" value="@plugin.Identifier" />
+                                                <input type="hidden" name="version" value="@plugin.AvailableVersion" />
+                                                <button type="submit"
+                                                        class="btn btn-link p-2 text-primary installed-plugins__action"
+                                                        data-bs-toggle="tooltip"
+                                                        title="@(plugin.UpdateDependenciesMet ? updateActionLabel : updateDependenciesMessage)"
+                                                        aria-label="@StringLocalizer["{0}: {1}", updateActionLabel, pluginName]">
+                                                    <vc:icon symbol="actions-download" css-class="ms-0" />
+                                                </button>
+                                            </form>
+                                        }
+
+                                        @if (plugin.IsDisabled)
+                                        {
+                                            <form method="post" asp-action="EnablePlugin" class="d-inline-flex">
+                                                <input type="hidden" name="plugin" value="@plugin.Identifier" />
+                                                <button type="submit"
+                                                        class="btn btn-link p-2 text-primary installed-plugins__action"
+                                                        data-bs-toggle="tooltip"
+                                                        title="@StringLocalizer["Enable"]"
+                                                        aria-label="@StringLocalizer["Enable: {0}", pluginName]">
+                                                    <vc:icon symbol="checkmark" css-class="ms-0" />
+                                                </button>
+                                            </form>
+                                        }
+
+                                        @if (plugin.IsActive || plugin.IsDisabled)
+                                        {
+                                            if (plugin.CanUninstall)
+                                            {
+                                                <form method="post" asp-action="UnInstallPlugin" class="d-inline-flex">
+                                                    <input type="hidden" name="plugin" value="@plugin.Identifier" />
+                                                    <button type="submit"
+                                                            class="btn btn-link p-2 text-danger installed-plugins__action"
+                                                            data-bs-toggle="tooltip"
+                                                            title="@StringLocalizer["Uninstall"]"
+                                                            aria-label="@StringLocalizer["Uninstall: {0}", pluginName]">
+                                                        <vc:icon symbol="actions-trash" css-class="ms-0" />
+                                                    </button>
+                                                </form>
+                                            }
+                                            else
+                                            {
+                                                <span class="d-inline-flex"
+                                                      tabindex="0"
+                                                      data-bs-toggle="tooltip"
+                                                      title="@StringLocalizer["This plugin cannot be uninstalled because other plugins depend on it."]">
+                                                    <button type="button"
+                                                            class="btn btn-link p-2 text-danger installed-plugins__action"
+                                                            disabled
+                                                            aria-label="@StringLocalizer["Uninstall: {0}", pluginName]">
+                                                        <vc:icon symbol="actions-trash" css-class="ms-0" />
+                                                    </button>
+                                                </span>
+                                            }
+                                        }
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <p class="text-secondary mt-3" text-translate="true">There are no plugins installed.</p>
+    }
+
+    @foreach (var (plugin, index) in pluginRows)
+    {
+        if (!plugin.IsDisabled || plugin.Failure is not { } failure)
+            continue;
+
+        var modalId = $"plugin-failure-{index}";
+        var titleId = $"{modalId}-title";
+        var detailsId = $"{modalId}-details";
+        <div class="modal fade plugin-failure" id="@modalId" tabindex="-1" aria-labelledby="@titleId" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div>
+                            <h5 class="modal-title" id="@titleId" text-translate="true">Failure details</h5>
+                            @if (!string.IsNullOrEmpty(plugin.Name) && plugin.Name != failure.PluginIdentifier)
+                            {
+                                <p class="text-secondary text-break mb-0">@plugin.Name</p>
                             }
                         </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@StringLocalizer["Close"]"></button>
                     </div>
-                    @if (plugin.Failure is { } failure)
-                    {
-                        <details class="plugin-failure mt-3">
-                            <summary class="plugin-failure__summary" text-translate="true">Failure details</summary>
-                            <dl class="plugin-failure__metadata row mt-3 mb-2">
-                                <dt class="col-sm-4" text-translate="true">Occurred</dt>
-                                <dd class="col-sm-8">@failure.Timestamp.ToString("u")</dd>
-                                <dt class="col-sm-4" text-translate="true">Plugin</dt>
-                                <dd class="col-sm-8">@failure.PluginIdentifier @(failure.PluginVersion is null ? null : $"({failure.PluginVersion})")</dd>
-                                <dt class="col-sm-4" text-translate="true">BTCPay Server version</dt>
-                                <dd class="col-sm-8">@failure.BTCPayVersion</dd>
-                                <dt class="col-sm-4" text-translate="true">Failure phase</dt>
-                                <dd class="col-sm-8">
+                    <div class="modal-body">
+                        <dl class="row g-3 mb-4">
+                            <div class="col-12">
+                                <dt class="small text-secondary fw-normal" text-translate="true">Plugin</dt>
+                                <dd class="text-break mb-0">@failure.PluginIdentifier @(failure.PluginVersion is null ? null : $"({failure.PluginVersion})")</dd>
+                            </div>
+                            <div class="col-sm-6">
+                                <dt class="small text-secondary fw-normal" text-translate="true">Occurred</dt>
+                                <dd class="mb-0">@failure.Timestamp.ToString("u")</dd>
+                            </div>
+                            <div class="col-sm-6">
+                                <dt class="small text-secondary fw-normal" text-translate="true">BTCPay Server version</dt>
+                                <dd class="text-break mb-0">@failure.BTCPayVersion</dd>
+                            </div>
+                            <div class="col-sm-6">
+                                <dt class="small text-secondary fw-normal" text-translate="true">Failure phase</dt>
+                                <dd class="mb-0">
                                     @switch (failure.Phase)
                                     {
                                         case PluginLifecyclePhase.AssemblyLoad: <span text-translate="true">Assembly load</span> break;
@@ -97,8 +316,10 @@
                                         case PluginLifecyclePhase.Running: <span text-translate="true">Running</span> break;
                                     }
                                 </dd>
-                                <dt class="col-sm-4" text-translate="true">Attribution</dt>
-                                <dd class="col-sm-8">
+                            </div>
+                            <div class="col-sm-6">
+                                <dt class="small text-secondary fw-normal" text-translate="true">Attribution</dt>
+                                <dd class="mb-0">
                                     @if (failure.Attribution == PluginFailureAttribution.PossiblyInvolvedCulpritUnknown)
                                     {
                                         <span text-translate="true">Possibly involved; culprit unknown</span>
@@ -108,237 +329,89 @@
                                         <span text-translate="true">Confirmed</span>
                                     }
                                 </dd>
-                            </dl>
-                            <button type="button" class="plugin-failure__copy btn btn-sm btn-outline-secondary mb-2" text-translate="true">Copy</button>
-                            <pre class="plugin-failure__details bg-light p-3 mb-0 text-wrap">@failure.Details</pre>
-                        </details>
-                    }
-                </li>
-            }
-        </ul>
-    </section>
-}
-
-@if (Model.InstalledPlugins.Any())
-{
-    <section>
-        <h3 class="mb-4" text-translate="true">Installed Plugins</h3>
-        <div class="row mb-4">
-            @foreach (var plugin in Model.InstalledPlugins)
-            {
-                var updateAvailable = plugin.Update is not null;
-                var tabId = plugin.Current.Identifier.ToLowerInvariant().Replace(".", "_");
-                <div class="col-12 col-md-6 col-lg-12 col-xl-6 col-xxl-4 mb-4">
-                    <div class="card h-100" id="@plugin.Current.Identifier">
-                        <div class="card-body">
-                            <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-3">
-                                <h4 class="card-title mb-0" data-bs-toggle="tooltip" title="@plugin.Current.Identifier">@plugin.Current.Name</h4>
-                                @if (!string.IsNullOrEmpty(plugin.Current.Author))
-                                {
-                                    <span class="text-muted text-nowrap">
-                                        <span text-translate="true">by</span>
-                                        @if (!string.IsNullOrEmpty(plugin.Current.AuthorLink))
-                                        {
-                                            <a href="@plugin.Current.AuthorLink" rel="noreferrer noopener" target="_blank">@plugin.Current.Author</a>
-                                        }
-                                        else
-                                        {
-                                            <span>@plugin.Current.Author</span>
-                                        }
-                                    </span>
-                                }
                             </div>
-                            <div class="d-flex flex-wrap align-items-center mb-2 gap-3">
-                                <h5 class="text-muted d-flex align-items-center mt-1 gap-3">
-                                    @plugin.Current.Version
-                                    @if (updateAvailable)
-                                    {
-                                        <div class="badge bg-info">
-                                            @plugin.Update.Version <span text-translate="true">available</span>
-                                        </div>
-                                    }
-                                </h5>
-                                @if (updateAvailable)
-                                {
-                                    <span class="nav version-switch mt-n1" role="tablist">
-                                        <a data-bs-toggle="tab" href="#@tabId-current" class="nav-link text-info p-0 active" text-translate="true">Show current info</a>
-                                        <a data-bs-toggle="tab" href="#@tabId-update" class="nav-link text-info p-0" text-translate="true">Show update info</a>
-                                    </span>
-                                }
-                                @if (!string.IsNullOrEmpty(plugin.PendingAction))
-                                {
-                                    <span class="badge bg-light text-dark">@plugin.PendingAction</span>
-                                }
-                            </div>
-
-                            <div class="tab-content">
-                                <div class="tab-pane active" id="@tabId-current">
-                                    <p class="card-text">@plugin.Current.Description</p>
-                                    @if (plugin.Current.Dependencies.Any())
-                                    {
-                                        <h6 class="text-muted fw-semibold" text-translate="true">Dependencies</h6>
-                                        <ul class="list-group list-group-flush">
-                                            @foreach (var dependency in plugin.Current.Dependencies)
-                                            {
-                                                <li class="list-group-item p-2 d-inline-flex align-items-center gap-2">
-                                                    @dependency.Display
-                                                    @if (!dependency.IsMet)
-                                                    {
-                                                        <span title="@StringLocalizer["Dependency not met."]" data-bs-toggle="tooltip" class="text-danger">
-                                                            <vc:icon symbol="warning" />
-                                                        </span>
-                                                    }
-                                                </li>
-                                            }
-                                        </ul>
-                                    }
-                                </div>
-
-                                @if (updateAvailable)
-                                {
-                                    <div class="tab-pane" id="@tabId-update">
-                                        <p class="card-text">@plugin.Update.Description</p>
-                                        @if (plugin.Update.Dependencies.Any())
-                                        {
-                                            <h6 class="text-muted fw-semibold" text-translate="true">Dependencies</h6>
-                                            <ul class="list-group list-group-flush">
-                                                @foreach (var dependency in plugin.Update.Dependencies)
-                                                {
-                                                    <li class="list-group-item p-2 d-inline-flex align-items-center gap-2">
-                                                        @dependency.Display
-                                                        @if (!dependency.IsMet)
-                                                        {
-                                                            <span title="@StringLocalizer["Dependency not met."]" data-bs-toggle="tooltip" class="text-danger">
-                                                                <vc:icon symbol="warning" />
-                                                            </span>
-                                                        }
-                                                    </li>
-                                                }
-                                            </ul>
-                                        }
-                                    </div>
-                                }
-
-                                <h6 class="text-muted fw-semibold mt-4" text-translate="true">Resources</h6>
-                                <ul class="list-group list-group-flush list-unstyled">
-                                    @if (!string.IsNullOrEmpty(plugin.Current.Source))
-                                    {
-                                        <li>
-                                            <a href="@plugin.Current.Source" rel="noreferrer noopener" class="d-flex align-items-center gap-2" target="_blank">
-                                                <vc:icon symbol="social-github" />
-                                                <span text-translate="true">Sources</span>
-                                            </a>
-                                        </li>
-                                    }
-                                    @if (!string.IsNullOrEmpty(plugin.Current.Documentation))
-                                    {
-                                        <li>
-                                            <a href="@plugin.Current.Documentation" rel="noreferrer noopener" class="d-flex align-items-center gap-2" target="_blank">
-                                                <vc:icon symbol="info" css-class="text-primary" />
-                                                <span text-translate="true">Details</span>
-                                            </a>
-                                        </li>
-                                    }
-                                    else
-                                    {
-                                        <li>
-                                            <span class="d-flex align-items-center gap-2 text-danger">
-                                                <vc:icon symbol="docs" />
-                                                <span text-translate="true">No documentation</span>
-                                            </span>
-                                        </li>
-                                    }
-                                </ul>
-                            </div>
-                        </div>
-                        <div class="card-footer border-0 pb-3 d-flex flex-wrap gap-2">
-                            @foreach (var action in plugin.Actions)
-                            {
-                                if (string.IsNullOrEmpty(action.FormAction))
-                                {
-                                    <button type="button" class="@action.CssClass" disabled title="@(string.IsNullOrEmpty(action.Tooltip) ? null : StringLocalizer[action.Tooltip].Value)">@StringLocalizer[action.Label]</button>
-                                }
-                                else
-                                {
-                                    <form method="post" asp-action="@action.FormAction">
-                                        <input type="hidden" name="plugin" value="@plugin.Current.Identifier" />
-                                        @if (!string.IsNullOrEmpty(action.Version))
-                                        {
-                                            <input type="hidden" name="version" value="@action.Version" />
-                                        }
-                                        <button type="submit" class="@action.CssClass" title="@(string.IsNullOrEmpty(action.Tooltip) ? null : StringLocalizer[action.Tooltip].Value)">@StringLocalizer[action.Label]</button>
-                                    </form>
-                                }
-                            }
-                        </div>
+                        </dl>
+                        <h6 text-translate="true">Error</h6>
+                        <pre id="@detailsId" class="plugin-failure__details bg-body-tertiary border rounded p-3 mb-0 text-break" style="white-space: pre-wrap;">@failure.Details</pre>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" text-translate="true">Close</button>
+                        <button type="button" class="btn btn-primary plugin-failure__copy" data-clipboard-target="#@detailsId" text-translate="true">Copy</button>
                     </div>
                 </div>
-            }
+            </div>
         </div>
-    </section>
-}
-</div>
+    }
 
-@section PageFootContent {
-    <script>
-        document.querySelectorAll('.plugin-failure__copy').forEach(button => {
-            button.addEventListener('click', event => {
-                const details = button.closest('.plugin-failure')?.querySelector('.plugin-failure__details')
-                if (details) window.copyToClipboard(event, details.textContent)
-            })
-        })
-    </script>
-}
+    @foreach (var (plugin, index) in pluginRows)
+    {
+        if (plugin.UpdateReleaseNotes is not { } releaseNotes)
+            continue;
 
-<div class="mb-4">
-    <h3 class="mb-4" text-translate="true">Upload Plugin</h3>
-    <button class="btn btn-secondary mb-4" type="button" data-bs-toggle="collapse" data-bs-target="#manual-upload" text-translate="true">Upload Plugin</button>
-    <div class="row collapse" id="manual-upload">
-        <div class="col col-xl-6 mb-4">
-            <div class="card">
-                <div class="card-body">
-                    <h4 class="card-title" text-translate="true">Add plugin manually</h4>
-                    <div class="alert alert-warning my-3">
-                        <h6 class="me-1" text-translate="true">This is an extremely dangerous operation!</h6>
+        var modalId = $"plugin-release-notes-{index}";
+        var titleId = $"{modalId}-title";
+        var updateActionLabel = GetUpdateActionLabel(plugin);
+        <div class="modal fade installed-plugins__release-notes-modal" id="@modalId" tabindex="-1" aria-labelledby="@titleId" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div>
+                            <h5 class="modal-title" id="@titleId" text-translate="true">Release notes</h5>
+                            <p class="small text-secondary text-break mb-0">
+                                @plugin.Name
+                                <span class="text-nowrap">
+                                    <span aria-hidden="true">&middot;</span>
+                                    @StringLocalizer["Version {0}", plugin.AvailableVersion]
+                                </span>
+                            </p>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@StringLocalizer["Close"]"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-0 text-break" style="white-space: pre-wrap;">@releaseNotes</p>
+                        @if (!plugin.UpdateDependenciesMet)
+                        {
+                            <p class="text-secondary mt-3 mb-0">@updateDependenciesMessage</p>
+                        }
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" text-translate="true">Close</button>
+                        <button type="submit" class="btn btn-primary" form="plugin-update-form-@index">@updateActionLabel</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="modal fade installed-plugins__upload-modal"
+         id="upload-plugin-modal"
+         tabindex="-1"
+         aria-labelledby="upload-plugin-modal-title"
+         aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" enctype="multipart/form-data" asp-action="UploadPlugin" class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="upload-plugin-modal-title" text-translate="true">Upload plugin</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@StringLocalizer["Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-warning mb-4">
+                        <h6 class="alert-heading" text-translate="true">This is an extremely dangerous operation!</h6>
                         <span text-translate="true">Only upload plugins from trusted sources.</span>
                     </div>
-                    <form method="post" enctype="multipart/form-data" asp-action="UploadPlugin">
-                        <input type="file" class="form-control mb-3" required name="files" accept=".btcpay" id="files">
-                        <button class="btn btn-primary" type="submit" text-translate="true">Upload</button>
-                    </form>
+                    <label for="upload-plugin-file" class="form-label" text-translate="true">Plugin file</label>
+                    <input id="upload-plugin-file"
+                           type="file"
+                           class="form-control installed-plugins__upload-file"
+                           required
+                           name="files"
+                           accept=".btcpay" />
                 </div>
-            </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" text-translate="true">Cancel</button>
+                    <button type="submit" class="btn btn-primary" text-translate="true">Upload</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
-
-@if (Model.PendingActions.Any())
-{
-    <div class="mb-4">
-        <h3 class="mb-4" text-translate="true">Pending Action</h3>
-        <button class="btn btn-secondary mb-4" type="button" data-bs-toggle="collapse" data-bs-target="#pending-actions" text-translate="true">Pending Actions</button>
-        <div class="row collapse" id="pending-actions">
-            <div class="col-12 col-lg-6 mb-4">
-                <div class="card">
-                    <div class="card-body">
-                        <h4 class="card-title" text-translate="true">Pending actions</h4>
-                        <ul class="list-group list-group-flush">
-                            @foreach (var pendingAction in Model.PendingActions)
-                            {
-                                <li class="list-group-item p-2">
-                                    <div class="d-flex flex-wrap align-items-center justify-content-between">
-                                        <span class="my-2 me-3">@pendingAction.Plugin</span>
-                                        <form method="post" asp-action="CancelPluginCommands">
-                                            <input type="hidden" name="plugin" value="@pendingAction.Plugin" />
-                                            <button type="submit" class="btn btn-outline-secondary">@StringLocalizer["Cancel pending {0}", pendingAction.Action]</button>
-                                        </form>
-                                    </div>
-                                </li>
-                            }
-                        </ul>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-}

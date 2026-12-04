@@ -128,15 +128,7 @@ namespace BTCPayServer.Plugins
                 throw new InvalidDataException($"Manifest deserialized to null BuildId: {publishedVersion.BuildId} PluginSlug: {publishedVersion.ProjectSlug}");
 
             availablePlugin.CatalogSlug = publishedVersion.ProjectSlug;
-            availablePlugin.Documentation = publishedVersion.Documentation;
-            var buildInfo = publishedVersion.BuildInfo;
-            var github = buildInfo?.GetGithubRepository();
-            if (buildInfo is not null && github is not null)
-            {
-                availablePlugin.Source = github.GetSourceUrl(buildInfo.gitCommit, buildInfo.pluginDir);
-                availablePlugin.Author = github.Owner;
-                availablePlugin.AuthorLink = $"https://github.com/{github.Owner}";
-            }
+            availablePlugin.ReleaseNotes = string.IsNullOrWhiteSpace(publishedVersion.Changelog) ? null : publishedVersion.Changelog;
             availablePlugin.SystemPlugin = false;
             return availablePlugin;
         }
@@ -267,6 +259,7 @@ namespace BTCPayServer.Plugins
             public IBTCPayServerPlugin.PluginDependency[] Dependencies { get; set; } = Array.Empty<IBTCPayServerPlugin.PluginDependency>();
             public string Documentation { get; set; }
             public string Source { get; set; }
+            internal string ReleaseNotes { get; set; }
             public string Author { get; set; }
             public string AuthorLink { get; set; }
 

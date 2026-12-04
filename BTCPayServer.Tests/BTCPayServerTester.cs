@@ -123,6 +123,7 @@ namespace BTCPayServer.Tests
         public bool DisableSSRFProtection { get; set; }
         public string SSRFExceptions { get; set; }
         public string PluginDir { get; set; }
+        public Action<IServiceCollection> ConfigureServices { get; set; }
         public async Task StartAsync()
         {
             _lifetimeToken.ThrowIfCancellationRequested();
@@ -268,6 +269,7 @@ namespace BTCPayServer.Tests
                             }).AddControllersAsServices();
                             services.TryAddSingleton<IFeeProviderFactory>(
                                 new BTCPayServer.Services.Fees.FixedFeeProvider(new FeeRate(100L, 1)));
+                            ConfigureServices?.Invoke(services);
                         });
                 })
                 .UseEnvironment(HostEnvironment)

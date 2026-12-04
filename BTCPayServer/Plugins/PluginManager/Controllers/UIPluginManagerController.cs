@@ -96,11 +96,6 @@ public class UIPluginManagerController(
     public IActionResult UnInstallPlugin(string plugin)
     {
         pluginService.UninstallPlugin(plugin);
-        TempData.SetStatusMessageModel(new StatusMessageModel
-        {
-            Message = stringLocalizer["Plugin scheduled to be uninstalled."].Value,
-            Severity = StatusMessageModel.StatusSeverity.Success
-        });
 
         return RedirectToAction(nameof(ListPlugins));
     }
@@ -109,11 +104,6 @@ public class UIPluginManagerController(
     public IActionResult EnablePlugin(string plugin)
     {
         pluginService.EnablePlugin(plugin);
-        TempData.SetStatusMessageModel(new StatusMessageModel
-        {
-            Message = stringLocalizer["Plugin scheduled to be enabled."].Value,
-            Severity = StatusMessageModel.StatusSeverity.Success
-        });
 
         return RedirectToAction(nameof(ListPlugins));
     }
@@ -124,11 +114,14 @@ public class UIPluginManagerController(
         string selectedSlug = null)
     {
         pluginService.CancelCommands(plugin);
-        TempData.SetStatusMessageModel(new StatusMessageModel
+        if (!string.IsNullOrEmpty(selectedSlug))
         {
-            Message = stringLocalizer["Plugin action cancelled."].Value,
-            Severity = StatusMessageModel.StatusSeverity.Success
-        });
+            TempData.SetStatusMessageModel(new StatusMessageModel
+            {
+                Message = stringLocalizer["Plugin action cancelled."].Value,
+                Severity = StatusMessageModel.StatusSeverity.Success
+            });
+        }
 
         return RedirectToPlugins(selectedSlug);
     }
@@ -139,16 +132,9 @@ public class UIPluginManagerController(
         string version = null,
         string returnTo = null)
     {
+        var returnToDirectory = string.Equals(returnTo, "directory", StringComparison.OrdinalIgnoreCase);
         var error = await DownloadPluginAndDependencies(plugin, version);
-        if (error is null)
-        {
-            TempData.SetStatusMessageModel(new StatusMessageModel
-            {
-                Message = stringLocalizer["Plugin scheduled to be installed."].Value,
-                Severity = StatusMessageModel.StatusSeverity.Success
-            });
-        }
-        else
+        if (error is not null)
         {
             TempData.SetStatusMessageModel(new StatusMessageModel
             {
@@ -156,8 +142,16 @@ public class UIPluginManagerController(
                 Severity = StatusMessageModel.StatusSeverity.Error
             });
         }
+        else if (returnToDirectory)
+        {
+            TempData.SetStatusMessageModel(new StatusMessageModel
+            {
+                Message = stringLocalizer["Plugin scheduled to be installed."].Value,
+                Severity = StatusMessageModel.StatusSeverity.Success
+            });
+        }
 
-        return string.Equals(returnTo, "directory", StringComparison.OrdinalIgnoreCase)
+        return returnToDirectory
             ? RedirectToAction(nameof(PluginDirectory))
             : RedirectToAction(nameof(ListPlugins));
     }
@@ -173,11 +167,6 @@ public class UIPluginManagerController(
                 StringComparison.InvariantCultureIgnoreCase));
         }
 
-        TempData.SetStatusMessageModel(new StatusMessageModel
-        {
-            Message = stringLocalizer["Files uploaded, restart server to load plugins"].Value,
-            Severity = StatusMessageModel.StatusSeverity.Success
-        });
         return RedirectToAction(nameof(ListPlugins));
     }
 
@@ -273,34 +262,24 @@ public class UIPluginManagerController(
                 group => group.ToArray(),
                 StringComparer.OrdinalIgnoreCase);
         var requiredPluginIdentifiers = GetRequiredPluginIdentifiers(runtimeState, versionsByIdentifier);
+        var pluginIdentifiers = runtimeState.VisibleLoadedPlugins
+            .Select(plugin => plugin.Identifier)
+            .Concat(runtimeState.DisabledVersions.Keys)
+            .Concat(runtimeState.PendingCommands.Select(command => command.plugin))
+            .Where(identifier => !string.IsNullOrWhiteSpace(identifier))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
 
         return new InstalledPluginsViewModel
         {
-            DisabledPlugins = runtimeState.DisabledVersions
-                .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(pair => CreateDisabledViewModel(
-                    pair.Key,
-                    pair.Value,
-                    versionsByIdentifier.GetValueOrDefault(pair.Key),
-                    runtimeState.PendingCommands,
-                    pluginFailures.GetValueOrDefault(pair.Key)))
-                .ToList(),
-            InstalledPlugins = runtimeState.VisibleLoadedPlugins
+            Plugins = pluginIdentifiers
+                .Select(identifier => CreateInstalledPluginRowViewModel(
+                    identifier,
+                    runtimeState,
+                    versionsByIdentifier.GetValueOrDefault(identifier),
+                    requiredPluginIdentifiers.Contains(identifier),
+                    pluginFailures.GetValueOrDefault(identifier)))
                 .OrderBy(plugin => plugin.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(plugin => CreateInstalledPluginCardViewModel(
-                    plugin,
-                    versionsByIdentifier.GetValueOrDefault(plugin.Identifier),
-                    runtimeState.PendingCommands,
-                    requiredPluginIdentifiers.Contains(plugin.Identifier)))
-                .ToList(),
-            PendingActions = runtimeState.PendingCommands
-                .GroupBy(tuple => tuple.plugin, StringComparer.OrdinalIgnoreCase)
-                .Select(group => new PendingPluginActionViewModel
-                {
-                    Plugin = group.Key,
-                    Action = group.Last().command
-                })
-                .OrderBy(action => action.Plugin, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(plugin => plugin.Identifier, StringComparer.OrdinalIgnoreCase)
                 .ToList()
         };
     }
@@ -420,130 +399,86 @@ public class UIPluginManagerController(
         return requiredPluginIdentifiers;
     }
 
-    private PluginDisabledViewModel CreateDisabledViewModel(
+    private InstalledPluginRowViewModel CreateInstalledPluginRowViewModel(
         string identifier,
-        Version disabledVersion,
+        PluginRuntimeState runtimeState,
         IEnumerable<AvailablePlugin> availableVersions,
-        (string command, string plugin)[] pendingCommands,
+        bool isRequiredByOtherPlugins,
         PluginFailureDiagnostic failure)
     {
-        var bestUpdate = disabledVersion is null
+        var loadedPlugin = runtimeState.VisibleLoadedPlugins.FirstOrDefault(plugin =>
+            plugin.Identifier.Equals(identifier, StringComparison.OrdinalIgnoreCase));
+        var disabledPluginIdentifier = runtimeState.DisabledVersions.Keys.FirstOrDefault(disabledIdentifier =>
+            disabledIdentifier.Equals(identifier, StringComparison.OrdinalIgnoreCase));
+        var isDisabled = loadedPlugin is null && disabledPluginIdentifier is not null;
+        var installedVersion = loadedPlugin?.Version;
+        if (installedVersion is null && disabledPluginIdentifier is not null)
+            installedVersion = runtimeState.DisabledVersions[disabledPluginIdentifier];
+
+        var bestAvailable = GetBestCandidate(availableVersions);
+        var bestUpdate = installedVersion is null
             ? null
-            : GetBestCandidate(availableVersions?.Where(plugin => plugin.Version > disabledVersion));
-        var pluginCommands = pendingCommands
-            .Where(tuple => tuple.plugin.Equals(identifier, StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        var hasPendingInstall = pluginCommands.Any(tuple => tuple.command.Equals("install", StringComparison.OrdinalIgnoreCase));
-        var hasPendingDelete = pluginCommands.Any(tuple => tuple.command.Equals("delete", StringComparison.OrdinalIgnoreCase));
-        var hasPendingEnable = pluginCommands.Any(tuple => tuple.command.Equals("enable", StringComparison.OrdinalIgnoreCase));
-        var actions = new List<PluginActionViewModel>();
-        if (hasPendingInstall)
-        {
-            actions.Add(CreateDisabledAction("Marked for update", "btn btn-sm btn-outline-primary"));
-        }
-        else if (bestUpdate is not null && !hasPendingDelete && !hasPendingEnable)
-        {
-            var dependenciesMet = PluginManager.DependenciesMet(bestUpdate.Dependencies ?? [], pluginService.Installed);
-            actions.Add(CreateInstallAction(
-                bestUpdate.Version,
-                "btn btn-sm btn-primary",
-                dependenciesMet ? "Update" : "Schedule update",
-                dependenciesMet ? null : "Schedule upgrade for when the dependencies have been met to ensure a smooth update"));
-        }
+            : GetBestCandidate(availableVersions?.Where(candidate => candidate.Version > installedVersion));
+        var pendingCommand = runtimeState.PendingCommands.LastOrDefault(command =>
+            string.Equals(command.plugin, identifier, StringComparison.OrdinalIgnoreCase));
+        var pendingManifest = pendingCommand.command is not null &&
+                              (pendingCommand.command.Equals("install", StringComparison.OrdinalIgnoreCase) ||
+                               pendingCommand.command.Equals("enable", StringComparison.OrdinalIgnoreCase))
+            ? pluginService.GetPendingPluginManifest(pendingCommand.command, pendingCommand.plugin)
+            : null;
+        var pendingAction = ClassifyPendingAction(pendingCommand.command, loadedPlugin is not null, isDisabled);
+        var name = !string.IsNullOrWhiteSpace(loadedPlugin?.Name)
+            ? loadedPlugin.Name
+            : !string.IsNullOrWhiteSpace(pendingManifest?.Name)
+                ? pendingManifest.Name
+                : !string.IsNullOrWhiteSpace(bestAvailable?.Name)
+                    ? bestAvailable.Name
+                    : identifier;
 
-        if (hasPendingEnable)
-        {
-            actions.Add(CreateDisabledAction("Marked for enabling", "btn btn-sm btn-outline-primary"));
-        }
-        else if (!hasPendingDelete && !hasPendingInstall)
-        {
-            actions.Add(CreatePostAction("EnablePlugin", "Enable", "btn btn-sm btn-outline-primary"));
-        }
-
-        if (hasPendingDelete)
-        {
-            actions.Add(CreateDisabledAction("Marked for deletion", "btn btn-sm btn-outline-danger"));
-        }
-        else if (!hasPendingEnable && !hasPendingInstall)
-        {
-            actions.Add(CreatePostAction("UnInstallPlugin", "Uninstall", "btn btn-sm btn-outline-danger"));
-        }
-
-        return new PluginDisabledViewModel
+        return new InstalledPluginRowViewModel
         {
             Identifier = identifier,
-            DisabledVersion = disabledVersion,
-            RecommendedUpdateVersion = bestUpdate?.Version,
-            Failure = failure,
-            Actions = actions
+            PluginDetailsUrl = BuildPluginDetailsUri(
+                pluginService.GetPluginSourceBaseUri(),
+                bestAvailable?.CatalogSlug)?.ToString(),
+            Name = name,
+            InstalledVersion = installedVersion,
+            AvailableVersion = bestUpdate?.Version,
+            UpdateReleaseNotes = pendingAction is null ? bestUpdate?.ReleaseNotes : null,
+            PendingVersion = pendingCommand.command?.Equals("install", StringComparison.OrdinalIgnoreCase) is true
+                ? pendingManifest?.Version
+                : null,
+            IsActive = loadedPlugin is not null,
+            IsDisabled = isDisabled,
+            Failure = isDisabled ? failure : null,
+            PendingAction = pendingAction,
+            UpdateDependenciesMet = bestUpdate is not null &&
+                                    PluginManager.DependenciesMet(bestUpdate.Dependencies ?? [], pluginService.Installed),
+            CanUninstall = !isRequiredByOtherPlugins
         };
     }
 
-    private PluginInstalledCardViewModel CreateInstalledPluginCardViewModel(
-        IBTCPayServerPlugin plugin,
-        IEnumerable<AvailablePlugin> availableVersions,
-        (string command, string plugin)[] pendingCommands,
-        bool isRequiredByOtherPlugins)
+    private static PluginPendingAction? ClassifyPendingAction(string command, bool isActive, bool isDisabled)
     {
-        var bestAvailable = GetBestCandidate(availableVersions);
-        var bestUpdate = GetBestCandidate(availableVersions?.Where(candidate => candidate.Version > plugin.Version));
-        var pluginCommands = pendingCommands
-            .Where(tuple => tuple.plugin.Equals(plugin.Identifier, StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        var lastPendingAction = pluginCommands.LastOrDefault().command;
-        var pendingInstallVersion = pluginCommands.Any(tuple => tuple.command.Equals("install", StringComparison.OrdinalIgnoreCase))
-            ? pluginService.GetPendingPluginManifest("install", plugin.Identifier)?.Version
-            : null;
-        var actions = new List<PluginActionViewModel>();
-        if (!string.IsNullOrEmpty(lastPendingAction))
-        {
-            var suffix = pendingInstallVersion is null ? string.Empty : $" of {pendingInstallVersion}";
-            actions.Add(new PluginActionViewModel
-            {
-                FormAction = "CancelPluginCommands",
-                Label = $"Cancel pending {lastPendingAction}{suffix}",
-                CssClass = "btn btn-outline-secondary"
-            });
-        }
-        else
-        {
-            if (bestUpdate is not null)
-            {
-                var dependenciesMet = PluginManager.DependenciesMet(bestUpdate.Dependencies ?? [], pluginService.Installed);
-                actions.Add(CreateInstallAction(
-                    bestUpdate.Version,
-                    "btn btn-secondary",
-                    dependenciesMet ? "Update" : "Schedule update",
-                    dependenciesMet ? null : "Schedule upgrade for when the dependencies have been met to ensure a smooth update"));
-            }
+        if (string.IsNullOrWhiteSpace(command))
+            return null;
 
-            if (isRequiredByOtherPlugins)
-            {
-                actions.Add(CreateDisabledAction(
-                    "Uninstall",
-                    "btn btn-outline-danger",
-                    "This plugin cannot be uninstalled as it is depended on by other plugins."));
-            }
-            else
-            {
-                actions.Add(CreatePostAction("UnInstallPlugin", "Uninstall", "btn btn-outline-danger"));
-            }
+        if (command.Equals("install", StringComparison.OrdinalIgnoreCase))
+        {
+            return isActive
+                ? PluginPendingAction.Update
+                : isDisabled
+                    ? PluginPendingAction.UpdateAndEnable
+                    : PluginPendingAction.Install;
         }
 
-        return new PluginInstalledCardViewModel
-        {
-            Current = CreatePluginInfo(plugin, bestAvailable),
-            Update = bestUpdate is null
-                ? null
-                : new PluginInfoViewModel
-                {
-                    Description = bestUpdate.Description,
-                    Version = bestUpdate.Version,
-                    Dependencies = CreateDependencyViewModels(bestUpdate.Dependencies)
-                },
-            PendingAction = lastPendingAction,
-            Actions = actions
-        };
+        if (command.Equals("enable", StringComparison.OrdinalIgnoreCase))
+            return PluginPendingAction.Enable;
+        if (command.Equals("disable", StringComparison.OrdinalIgnoreCase))
+            return PluginPendingAction.Disable;
+        if (command.Equals("delete", StringComparison.OrdinalIgnoreCase))
+            return PluginPendingAction.Uninstall;
+        return PluginPendingAction.Change;
     }
 
     private AvailablePlugin GetBestCandidate(IEnumerable<AvailablePlugin> plugins)
@@ -552,78 +487,6 @@ public class UIPluginManagerController(
             .OrderByDescending(plugin => plugin.Version)
             .ToArray() ?? [];
         return ordered.FirstOrDefault(plugin => PluginManager.DependenciesMet(plugin.Dependencies ?? [], pluginService.Installed)) ?? ordered.FirstOrDefault();
-    }
-
-    private static PluginActionViewModel CreateInstallAction(
-        Version version,
-        string cssClass,
-        string label,
-        string tooltip = null)
-    {
-        return new PluginActionViewModel
-        {
-            FormAction = "InstallPlugin",
-            Label = label,
-            CssClass = cssClass,
-            Version = version?.ToString(),
-            Tooltip = tooltip
-        };
-    }
-
-    private static PluginActionViewModel CreatePostAction(string action, string label, string cssClass)
-    {
-        return new PluginActionViewModel
-        {
-            FormAction = action,
-            Label = label,
-            CssClass = cssClass
-        };
-    }
-
-    private static PluginActionViewModel CreateDisabledAction(string label, string cssClass, string tooltip = null)
-    {
-        return new PluginActionViewModel
-        {
-            Label = label,
-            CssClass = cssClass,
-            Tooltip = tooltip
-        };
-    }
-
-    private PluginInfoViewModel CreatePluginInfo(
-        IBTCPayServerPlugin plugin,
-        AvailablePlugin metadata)
-    {
-        return new PluginInfoViewModel
-        {
-            Identifier = plugin.Identifier,
-            Name = plugin.Name,
-            Description = plugin.Description,
-            Version = plugin.Version,
-            Documentation = SafeExternalUrl(metadata?.Documentation),
-            Source = SafeExternalUrl(metadata?.Source),
-            Author = metadata?.Author,
-            AuthorLink = SafeExternalUrl(metadata?.AuthorLink),
-            Dependencies = CreateDependencyViewModels(plugin.Dependencies)
-        };
-    }
-
-    private static string SafeExternalUrl(string url)
-    {
-        return Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
-            ? uri.AbsoluteUri
-            : null;
-    }
-
-    private List<PluginDependencyViewModel> CreateDependencyViewModels(IEnumerable<IBTCPayServerPlugin.PluginDependency> dependencies)
-    {
-        return (dependencies ?? [])
-            .Select(dependency => new PluginDependencyViewModel
-            {
-                Display = dependency.ToString(),
-                IsMet = PluginManager.DependencyMet(dependency, pluginService.Installed)
-            })
-            .ToList();
     }
 
     private async Task<AvailablePlugin[]> LoadLatestVersionsForInstalledPlugins(PluginRuntimeState runtimeState)
@@ -693,6 +556,14 @@ public class UIPluginManagerController(
         return builder.Uri.ToString();
     }
 
+    private static Uri BuildPluginDetailsUri(Uri pluginSourceBaseUri, string pluginSlug)
+    {
+        if (pluginSourceBaseUri is null || string.IsNullOrEmpty(pluginSlug)) return null;
+
+        var baseUri = PluginBuilderClient.NormalizeBaseAddress(pluginSourceBaseUri);
+        return new Uri(baseUri, $"public/plugins/{Uri.EscapeDataString(pluginSlug)}");
+    }
+
     private static string BuildPluginDetailsEmbedUrl(
         Uri pluginSourceBaseUri,
         string selectedSlug,
@@ -700,10 +571,10 @@ public class UIPluginManagerController(
         string btcpayVersion,
         bool includePreRelease)
     {
-        if (pluginSourceBaseUri is null || string.IsNullOrEmpty(selectedSlug)) return null;
+        var detailsUri = BuildPluginDetailsUri(pluginSourceBaseUri, selectedSlug);
+        if (detailsUri is null) return null;
 
-        var baseUri = PluginBuilderClient.NormalizeBaseAddress(pluginSourceBaseUri);
-        var builder = new UriBuilder(new Uri(baseUri, $"public/plugins/{Uri.EscapeDataString(selectedSlug)}"));
+        var builder = new UriBuilder(detailsUri);
         var query = new List<string> { "embed=1" };
         if (!string.IsNullOrEmpty(btcpayVersion))
         {

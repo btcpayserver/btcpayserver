@@ -5,9 +5,35 @@ namespace BTCPayServer.Plugins.PluginManagement.Models
 {
     public class InstalledPluginsViewModel
     {
-        public List<PluginDisabledViewModel> DisabledPlugins { get; set; } = [];
-        public List<PluginInstalledCardViewModel> InstalledPlugins { get; set; } = [];
-        public List<PendingPluginActionViewModel> PendingActions { get; set; } = [];
+        public List<InstalledPluginRowViewModel> Plugins { get; set; } = [];
+    }
+
+    public class InstalledPluginRowViewModel
+    {
+        public string Identifier { get; set; }
+        public string PluginDetailsUrl { get; set; }
+        public string Name { get; set; }
+        public Version InstalledVersion { get; set; }
+        public Version AvailableVersion { get; set; }
+        public string UpdateReleaseNotes { get; set; }
+        public Version PendingVersion { get; set; }
+        public bool IsActive { get; set; }
+        public bool IsDisabled { get; set; }
+        public PluginFailureDiagnostic Failure { get; set; }
+        public PluginPendingAction? PendingAction { get; set; }
+        public bool UpdateDependenciesMet { get; set; }
+        public bool CanUninstall { get; set; }
+    }
+
+    public enum PluginPendingAction
+    {
+        Install,
+        Update,
+        UpdateAndEnable,
+        Enable,
+        Disable,
+        Uninstall,
+        Change
     }
 
     public class PluginDirectoryViewModel
@@ -31,54 +57,4 @@ namespace BTCPayServer.Plugins.PluginManagement.Models
         public string InstallVersion { get; set; }
     }
 
-    public class PluginDisabledViewModel
-    {
-        public string Identifier { get; set; }
-        public Version DisabledVersion { get; set; }
-        public Version RecommendedUpdateVersion { get; set; }
-        public PluginFailureDiagnostic Failure { get; set; }
-        public List<PluginActionViewModel> Actions { get; set; } = [];
-    }
-
-    public class PluginInstalledCardViewModel
-    {
-        public PluginInfoViewModel Current { get; set; }
-        public PluginInfoViewModel Update { get; set; }
-        public string PendingAction { get; set; }
-        public List<PluginActionViewModel> Actions { get; set; } = [];
-    }
-
-    public class PendingPluginActionViewModel
-    {
-        public string Plugin { get; set; }
-        public string Action { get; set; }
-    }
-
-    public class PluginInfoViewModel
-    {
-        public string Identifier { get; set; }
-        public string Name { get; set; }
-        public string Description { get; set; }
-        public Version Version { get; set; }
-        public string Documentation { get; set; }
-        public string Source { get; set; }
-        public string Author { get; set; }
-        public string AuthorLink { get; set; }
-        public List<PluginDependencyViewModel> Dependencies { get; set; } = [];
-    }
-
-    public class PluginDependencyViewModel
-    {
-        public string Display { get; set; }
-        public bool IsMet { get; set; }
-    }
-
-    public class PluginActionViewModel
-    {
-        public string FormAction { get; set; }
-        public string Label { get; set; }
-        public string CssClass { get; set; }
-        public string Version { get; set; }
-        public string Tooltip { get; set; }
-    }
 }

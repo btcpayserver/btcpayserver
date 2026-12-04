@@ -30,56 +30,106 @@ namespace BTCPayServer.Tests
         }
 
         [Fact]
-        public async Task InstalledPluginsViewModel_DoesNotAddDisabledPluginUpdateWhenSameVersion()
+        public async Task InstalledPluginsViewModel_UnifiesPluginsCaseInsensitivelyAndOrdersByName()
         {
-            var model = await CreateInstalledPluginsViewModel(
-                disabled: new Dictionary<string, Version> { { "TestPlugin", new Version(1, 0, 0, 0) } },
-                allAvailable: [MakeAvailablePlugin("TestPlugin", "1.0.0")]);
+            var activeRemote = MakeAvailablePlugin("ACTIVEPLUGIN", "1.0.0");
+            activeRemote.Name = "Remote name must not replace the local name";
+            var disabledRemote = MakeAvailablePlugin("disabledplugin", "1.0.0");
+            disabledRemote.Name = "Alpha Remote";
 
-            var plugin = Assert.Single(model.DisabledPlugins);
-            Assert.Null(plugin.RecommendedUpdateVersion);
-            Assert.DoesNotContain(plugin.Actions, action => action.FormAction == "InstallPlugin");
+            var model = await CreateInstalledPluginsViewModel(
+                disabled: new Dictionary<string, Version>
+                {
+                    ["DisabledPlugin"] = new(1, 0, 0),
+                    ["FallbackPlugin"] = null
+                },
+                allAvailable: [activeRemote, disabledRemote],
+                loadedPlugins: [MakeNamedLoadedPlugin("ActivePlugin", "Zulu Local")],
+                command: ("disable", "activeplugin"));
+
+            Assert.Equal(3, model.Plugins.Count);
+            Assert.Equal(
+                ["DisabledPlugin", "FallbackPlugin", "ActivePlugin"],
+                model.Plugins.Select(plugin => plugin.Identifier));
+            Assert.Equal(
+                ["Alpha Remote", "FallbackPlugin", "Zulu Local"],
+                model.Plugins.Select(plugin => plugin.Name));
+
+            var active = Assert.Single(model.Plugins, plugin => plugin.Identifier == "ActivePlugin");
+            Assert.Equal("https://plugins.example/builder/public/plugins/activeplugin", active.PluginDetailsUrl);
+            Assert.True(active.IsActive);
+            Assert.False(active.IsDisabled);
+            Assert.Equal(PluginPendingAction.Disable, active.PendingAction);
+            var localOnly = Assert.Single(model.Plugins, plugin => plugin.Identifier == "FallbackPlugin");
+            Assert.Null(localOnly.PluginDetailsUrl);
         }
 
         [Fact]
-        public async Task InstalledPluginsViewModel_DoesNotAddDisabledPluginUpdateWhenNoRemotePlugins()
+        public async Task InstalledPluginsViewModel_ExposesDisabledPluginUpdate()
+        {
+            var update = MakeAvailablePlugin("testplugin", "1.1.0", ("MissingDependency", ">=1.0.0"));
+            update.Name = "Test Plugin";
+            var model = await CreateInstalledPluginsViewModel(
+                disabled: new Dictionary<string, Version> { ["TestPlugin"] = new(1, 0, 0) },
+                allAvailable: [update]);
+
+            var plugin = Assert.Single(model.Plugins);
+            Assert.Equal("TestPlugin", plugin.Identifier);
+            Assert.Equal("Test Plugin", plugin.Name);
+            Assert.Equal(new Version(1, 0, 0), plugin.InstalledVersion);
+            Assert.Equal(new Version(1, 1, 0), plugin.AvailableVersion);
+            Assert.Null(plugin.UpdateReleaseNotes);
+            Assert.False(plugin.IsActive);
+            Assert.True(plugin.IsDisabled);
+            Assert.False(plugin.UpdateDependenciesMet);
+            Assert.True(plugin.CanUninstall);
+        }
+
+        [Theory]
+        [InlineData("1.0.0", "1.0.0")]
+        [InlineData("1.0.0", null)]
+        [InlineData(null, "1.1.0")]
+        public async Task InstalledPluginsViewModel_DoesNotOfferInvalidDisabledPluginUpdate(
+            string installedVersion,
+            string remoteVersion)
         {
             var model = await CreateInstalledPluginsViewModel(
-                disabled: new Dictionary<string, Version> { { "TestPlugin", new Version(1, 0, 0, 0) } },
-                allAvailable: []);
+                disabled: new Dictionary<string, Version>
+                {
+                    ["TestPlugin"] = installedVersion is null ? null : Version.Parse(installedVersion)
+                },
+                allAvailable: remoteVersion is null ? [] : [MakeAvailablePlugin("TestPlugin", remoteVersion)]);
 
-            var plugin = Assert.Single(model.DisabledPlugins);
-            Assert.Null(plugin.RecommendedUpdateVersion);
-            Assert.DoesNotContain(plugin.Actions, action => action.FormAction == "InstallPlugin");
+            var plugin = Assert.Single(model.Plugins);
+            Assert.Equal(installedVersion is null ? null : Version.Parse(installedVersion), plugin.InstalledVersion);
+            Assert.Null(plugin.AvailableVersion);
+            Assert.True(plugin.IsDisabled);
         }
 
         [Fact]
-        public async Task InstalledPluginsViewModel_SkipsDisabledPluginUpdateWhenVersionIsUnknown()
+        public async Task InstalledPluginsViewModel_UsesNewestUpdateForActivePlugin()
         {
+            var olderUpdate = MakeAvailablePlugin("TestPlugin", "1.1.0");
+            olderUpdate.ReleaseNotes = "Older release notes";
+            var newestUpdate = MakeAvailablePlugin("testplugin", "1.3.0");
+            newestUpdate.ReleaseNotes = "Latest release notes";
             var model = await CreateInstalledPluginsViewModel(
-                disabled: new Dictionary<string, Version> { { "TestPlugin", null } },
-                allAvailable: [MakeAvailablePlugin("TestPlugin", "1.1.0")]);
-
-            var plugin = Assert.Single(model.DisabledPlugins);
-            Assert.Null(plugin.RecommendedUpdateVersion);
-            Assert.DoesNotContain(plugin.Actions, action => action.FormAction == "InstallPlugin");
-        }
-
-        [Fact]
-        public async Task InstalledPluginsViewModel_UsesNewestVersionWithCaseInsensitiveIdentifierMatching()
-        {
-            var model = await CreateInstalledPluginsViewModel(
-                disabled: new Dictionary<string, Version> { { "TestPlugin", new Version(1, 0, 0, 0) } },
-                allAvailable: [
-                    MakeAvailablePlugin("TestPlugin", "1.1.0"),
-                    MakeAvailablePlugin("testplugin", "1.3.0"),
+                loadedPlugins: [MakeLoadedPlugin("TestPlugin")],
+                allAvailable:
+                [
+                    olderUpdate,
+                    newestUpdate,
                     MakeAvailablePlugin("TestPlugin", "1.2.0")
                 ]);
 
-            var plugin = Assert.Single(model.DisabledPlugins);
-            Assert.Equal(new Version(1, 3, 0), plugin.RecommendedUpdateVersion);
-            var updateAction = Assert.Single(plugin.Actions, action => action.FormAction == "InstallPlugin");
-            Assert.Equal("1.3.0", updateAction.Version);
+            var plugin = Assert.Single(model.Plugins);
+            Assert.Equal(new Version(1, 0, 0), plugin.InstalledVersion);
+            Assert.Equal(new Version(1, 3, 0), plugin.AvailableVersion);
+            Assert.Equal("Latest release notes", plugin.UpdateReleaseNotes);
+            Assert.True(plugin.IsActive);
+            Assert.False(plugin.IsDisabled);
+            Assert.True(plugin.UpdateDependenciesMet);
+            Assert.True(plugin.CanUninstall);
         }
 
         [Fact]
@@ -272,26 +322,6 @@ namespace BTCPayServer.Tests
                 return TestHttpMessageHandler.JsonResponse(
                     path.Contains("/versions/", StringComparison.Ordinal) ? manifest : $"[{manifest}]");
             })) { BaseAddress = new Uri("https://plugins.example/") };
-        }
-
-        [Fact]
-        public async Task InstalledPluginsViewModel_DropsUnsafeMetadataLinks()
-        {
-            var availablePlugin = MakeAvailablePlugin("TestPlugin", "1.0.0");
-            availablePlugin.Author = "Author";
-            availablePlugin.AuthorLink = "javascript:alert(1)";
-            availablePlugin.Source = "https://github.com/btcpayserver/test-plugin";
-            availablePlugin.Documentation = "/relative-docs";
-
-            var model = await CreateInstalledPluginsViewModel(
-                loadedPlugins: [MakeLoadedPlugin("TestPlugin")],
-                allAvailable: [availablePlugin]);
-
-            var plugin = Assert.Single(model.InstalledPlugins).Current;
-            Assert.Equal("Author", plugin.Author);
-            Assert.Null(plugin.AuthorLink);
-            Assert.Equal("https://github.com/btcpayserver/test-plugin", plugin.Source);
-            Assert.Null(plugin.Documentation);
         }
 
         [Theory]
@@ -505,6 +535,123 @@ namespace BTCPayServer.Tests
             }
         }
 
+        [Fact]
+        public async Task InstalledPluginsViewModel_IncludesPendingInstallationWithoutLocalPlugin()
+        {
+            var pendingManifest = MakeAvailablePlugin("PendingPlugin", "1.2.0");
+            pendingManifest.Name = "Pending Plugin";
+            var remotePlugin = MakeAvailablePlugin("pendingplugin", "2.0.0");
+            remotePlugin.Name = "Remote name must not replace the pending manifest name";
+
+            var model = await CreateInstalledPluginsViewModel(
+                allAvailable: [remotePlugin],
+                command: ("install", "PendingPlugin"),
+                pendingManifest: pendingManifest);
+
+            var plugin = Assert.Single(model.Plugins);
+            Assert.Equal("PendingPlugin", plugin.Identifier);
+            Assert.Equal("Pending Plugin", plugin.Name);
+            Assert.Null(plugin.InstalledVersion);
+            Assert.Equal(new Version(1, 2, 0), plugin.PendingVersion);
+            Assert.False(plugin.IsActive);
+            Assert.False(plugin.IsDisabled);
+            Assert.Equal(PluginPendingAction.Install, plugin.PendingAction);
+        }
+
+        [Theory]
+        [InlineData("install", true, false, PluginPendingAction.Update)]
+        [InlineData("install", false, true, PluginPendingAction.UpdateAndEnable)]
+        [InlineData("enable", false, true, PluginPendingAction.Enable)]
+        [InlineData("disable", true, false, PluginPendingAction.Disable)]
+        [InlineData("delete", true, false, PluginPendingAction.Uninstall)]
+        [InlineData("repair", true, false, PluginPendingAction.Change)]
+        public async Task InstalledPluginsViewModel_MapsPendingCommandsToSemanticActions(
+            string command,
+            bool isActive,
+            bool isDisabled,
+            PluginPendingAction expectedAction)
+        {
+            var model = await CreateInstalledPluginsViewModel(
+                disabled: isDisabled
+                    ? new Dictionary<string, Version> { ["TestPlugin"] = new(1, 0, 0) }
+                    : null,
+                loadedPlugins: isActive ? [MakeLoadedPlugin("TestPlugin")] : [],
+                command: (command, "testplugin"),
+                pendingManifest: command == "install"
+                    ? MakeAvailablePlugin("TestPlugin", "1.1.0")
+                    : null);
+
+            var plugin = Assert.Single(model.Plugins);
+            Assert.Equal(expectedAction, plugin.PendingAction);
+            Assert.Equal(isActive, plugin.IsActive);
+            Assert.Equal(isDisabled, plugin.IsDisabled);
+        }
+
+        [Fact]
+        public async Task InstalledPluginsViewModel_UsesLastPendingCommand()
+        {
+            var pluginDir = Path.Combine(Path.GetTempPath(), $"btcpay-plugin-last-command-test-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(pluginDir);
+            try
+            {
+                PluginManager.QueueCommands(
+                    pluginDir,
+                    ("disable", "TESTPLUGIN"),
+                    ("install", "testplugin"));
+                File.WriteAllText(
+                    Path.Combine(pluginDir, "testplugin.json"),
+                    JsonConvert.SerializeObject(MakeAvailablePlugin("TestPlugin", "1.1.0")));
+                using var httpClient = new HttpClient { BaseAddress = new Uri("https://plugins.example/") };
+                var controller = CreatePluginManagerController(
+                    pluginDir,
+                    [MakeLoadedPlugin("TestPlugin")],
+                    httpClient);
+
+                var model = await controller.CreateInstalledPluginsViewModel([]);
+
+                var plugin = Assert.Single(model.Plugins);
+                Assert.Equal(PluginPendingAction.Update, plugin.PendingAction);
+                Assert.Equal(new Version(1, 1, 0), plugin.PendingVersion);
+            }
+            finally
+            {
+                Directory.Delete(pluginDir, true);
+            }
+        }
+
+        [Fact]
+        public void PluginService_CancelCommandsRemovesEveryCommandForPlugin()
+        {
+            var pluginDir = Path.Combine(Path.GetTempPath(), $"btcpay-plugin-cancel-test-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(pluginDir);
+            try
+            {
+                PluginManager.QueueCommands(
+                    pluginDir,
+                    ("install", "testplugin"),
+                    ("enable", "OtherPlugin"),
+                    ("delete", "TESTPLUGIN"));
+                var stagedPlugin = Path.Combine(pluginDir, "testplugin" + PluginManager.BTCPayPluginSuffix);
+                var stagedManifest = Path.Combine(pluginDir, "testplugin.json");
+                File.WriteAllText(stagedPlugin, string.Empty);
+                File.WriteAllText(stagedManifest, string.Empty);
+                using var httpClient = new HttpClient { BaseAddress = new Uri("https://plugins.example/") };
+                var pluginService = CreatePluginService(pluginDir, [], httpClient);
+
+                pluginService.CancelCommands("TestPlugin");
+
+                var remainingCommand = Assert.Single(pluginService.GetPendingCommands());
+                Assert.Equal("enable", remainingCommand.command);
+                Assert.Equal("OtherPlugin", remainingCommand.plugin);
+                Assert.False(File.Exists(stagedPlugin));
+                Assert.False(File.Exists(stagedManifest));
+            }
+            finally
+            {
+                Directory.Delete(pluginDir, true);
+            }
+        }
+
         [Theory]
         [InlineData("install")]
         [InlineData("enable")]
@@ -554,10 +701,9 @@ namespace BTCPayServer.Tests
                     plugin => plugin.Identifier == "Dependency" && plugin.Version == "1.0.0");
                 Assert.Contains(requestedPlugins,
                     plugin => plugin.Identifier == "Dependent" && plugin.Version == "0.0.0");
-                var plugin = Assert.Single(model.InstalledPlugins);
-                var blockedAction = Assert.Single(plugin.Actions);
-                Assert.Null(blockedAction.FormAction);
-                Assert.NotNull(blockedAction.Tooltip);
+                var dependency = Assert.Single(model.Plugins,
+                    plugin => plugin.Identifier == "Dependency");
+                Assert.False(dependency.CanUninstall);
             }
             finally
             {
@@ -575,9 +721,9 @@ namespace BTCPayServer.Tests
                 command: ("install", "Dependent"),
                 pendingManifest: pendingManifest);
 
-            var plugin = Assert.Single(model.InstalledPlugins);
-            var blockedAction = Assert.Single(plugin.Actions);
-            Assert.Null(blockedAction.FormAction);
+            var dependency = Assert.Single(model.Plugins,
+                plugin => plugin.Identifier == "Dependency");
+            Assert.False(dependency.CanUninstall);
         }
 
         [Fact]
@@ -585,13 +731,15 @@ namespace BTCPayServer.Tests
         {
             var pendingManifest = MakeAvailablePlugin("Dependent", "1.0.0");
             var model = await CreateInstalledPluginsViewModel(
+                disabled: new Dictionary<string, Version> { ["Dependent"] = new(1, 0, 0) },
                 loadedPlugins: [MakeLoadedPlugin("Dependency")],
                 allAvailable: [MakeAvailablePlugin("Dependent", "2.0.0", ("Dependency", ">=1.0.0"))],
                 command: ("enable", "Dependent"),
                 pendingManifest: pendingManifest);
 
-            var plugin = Assert.Single(model.InstalledPlugins);
-            Assert.Single(plugin.Actions, action => action.FormAction == "UnInstallPlugin");
+            var dependency = Assert.Single(model.Plugins,
+                plugin => plugin.Identifier == "Dependency");
+            Assert.True(dependency.CanUninstall);
         }
 
         [Fact]
@@ -604,9 +752,9 @@ namespace BTCPayServer.Tests
                 ],
                 command: ("delete", "Dependent"));
 
-            var plugin = Assert.Single(model.InstalledPlugins, plugin => plugin.Current.Identifier == "Dependency");
-            Assert.Single(plugin.Actions, action => action.FormAction == "UnInstallPlugin");
-            Assert.DoesNotContain(plugin.Actions, action => action.FormAction is null);
+            var dependency = Assert.Single(model.Plugins,
+                plugin => plugin.Identifier == "Dependency");
+            Assert.True(dependency.CanUninstall);
         }
 
         [Fact]
@@ -671,12 +819,12 @@ namespace BTCPayServer.Tests
                                                            [{
                                                                "projectSlug": "loaded-plugin",
                                                                "buildId": 1,
+                                                               "changelog": "Fix invoice links.\nImprove setup.",
                                                                "manifestInfo": {
                                                                    "identifier": "loadedplugin",
                                                                    "name": "Loaded Plugin",
                                                                    "version": "1.1.0"
-                                                               },
-                                                               "buildInfo": {}
+                                                               }
                                                            }]
                                                            """);
             }))
@@ -716,6 +864,7 @@ namespace BTCPayServer.Tests
             var update = Assert.Single(updates);
             Assert.Equal("loadedplugin", update.Identifier);
             Assert.Equal(new Version(1, 1, 0), update.Version);
+            Assert.Equal("Fix invoice links.\nImprove setup.", update.ReleaseNotes);
         }
 
         [Fact]
@@ -809,6 +958,11 @@ namespace BTCPayServer.Tests
                 }).ToArray());
         }
 
+        private static IBTCPayServerPlugin MakeNamedLoadedPlugin(string identifier, string name)
+        {
+            return new TestPlugin(identifier, [], name);
+        }
+
         private async Task<InstalledPluginsViewModel> CreateInstalledPluginsViewModel(
             Dictionary<string, Version> disabled = null,
             IEnumerable<PluginService.AvailablePlugin> allAvailable = null,
@@ -822,7 +976,7 @@ namespace BTCPayServer.Tests
             try
             {
                 WritePluginState(pluginDir, disabled, command, pendingManifest);
-                using var httpClient = new HttpClient { BaseAddress = new Uri("https://plugins.example/") };
+                using var httpClient = new HttpClient { BaseAddress = new Uri("https://plugins.example/builder") };
                 var controller = CreatePluginManagerController(pluginDir, loaded, httpClient);
                 return await controller.CreateInstalledPluginsViewModel(allAvailable ?? []);
             }
@@ -943,10 +1097,11 @@ namespace BTCPayServer.Tests
 
         private sealed class TestPlugin(
             string identifier,
-            IBTCPayServerPlugin.PluginDependency[] dependencies) : BaseBTCPayServerPlugin
+            IBTCPayServerPlugin.PluginDependency[] dependencies,
+            string name = null) : BaseBTCPayServerPlugin
         {
             public override string Identifier => identifier;
-            public override string Name => identifier;
+            public override string Name => name ?? identifier;
             public override Version Version => new(1, 0, 0);
             public override string Description => identifier;
             public override IBTCPayServerPlugin.PluginDependency[] Dependencies => dependencies;

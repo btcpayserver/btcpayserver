@@ -33,6 +33,7 @@ function confirmCopy(el, message) {
 window.copyToClipboard = async function (e, data) {
     e.preventDefault();
     const item = e.target.closest('[data-clipboard]') || e.target.closest('[data-clipboard-target]') || e.target;
+    const modal = item.closest('.modal.show');
     const confirm = item.dataset.clipboardConfirmElement
         ? document.querySelector(item.dataset.clipboardConfirmElement) || item
         : item.querySelector('[data-clipboard-confirm]') || item;
@@ -54,13 +55,19 @@ window.copyToClipboard = async function (e, data) {
         copyEl.style.position = 'absolute';
         copyEl.style.opacity = '0';
         copyEl.value = data;
-        document.body.appendChild(copyEl);
+        (modal || document.body).appendChild(copyEl);
         copyEl.select();
-        document.execCommand('copy');
+        const copied = document.execCommand('copy');
         copyEl.remove();
-        confirmCopy(confirm, message);
+        if (copied) {
+            confirmCopy(confirm, message);
+        }
     }
-    item.blur();
+    if (!modal) {
+        item.blur();
+    } else if (modal.classList.contains('show') && !modal.contains(document.activeElement)) {
+        item.focus({ preventScroll: true });
+    }
 }
 
 window.copyUrlToClipboard = function (e) {

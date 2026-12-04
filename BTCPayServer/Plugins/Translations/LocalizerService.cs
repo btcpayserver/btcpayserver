@@ -174,6 +174,7 @@ namespace BTCPayServer.Plugins.Translations
 
         async Task<Translations> GetPluginTranslations(string? code, Translations defaults)
         {
+            code = code?.Trim();
             if (string.IsNullOrWhiteSpace(code) || code.Equals("en", StringComparison.OrdinalIgnoreCase))
                 return defaults;
 

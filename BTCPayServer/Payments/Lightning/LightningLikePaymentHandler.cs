@@ -13,6 +13,7 @@ using BTCPayServer.Lightning;
 using BTCPayServer.Payments.Bitcoin;
 using BTCPayServer.Security;
 using BTCPayServer.Services;
+using BTCPayServer.Services.Invoices;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
 using NBitcoin;
@@ -30,6 +31,7 @@ namespace BTCPayServer.Payments.Lightning
     {
         public JsonSerializer Serializer { get; }
         public static readonly int LightningTimeout = 5000;
+        internal const int MaxDescriptionLength = 8192;
         readonly NBXplorerDashboard _Dashboard;
         private readonly LightningClientFactoryService _lightningClientFactory;
         private readonly BTCPayNetwork _Network;
@@ -93,17 +95,7 @@ namespace BTCPayServer.Payments.Lightning
 
             LightningInvoice? lightningInvoice;
 
-            var template = new TextTemplate(storeBlob.LightningDescriptionTemplate)
-            {
-                NotFoundReplacement = path => $"{{{path}}}",
-                ParsingErrorReplacement = path => $"{{{path}}}"
-            };
-            var description = template.Render(new JObject
-            {
-                ["StoreName"] = store.StoreName,
-                ["ItemDescription"] = invoice.Metadata.ItemDesc,
-                ["OrderId"] = invoice.Metadata.OrderId
-            });
+            var description = RenderDescription(storeBlob.LightningDescriptionTemplate, store.StoreName, invoice.Metadata);
             using (var cts = new CancellationTokenSource(LightningTimeout))
             {
                 try
@@ -148,6 +140,23 @@ namespace BTCPayServer.Payments.Lightning
             paymentPrompt.Details = JObject.FromObject(details, Serializer);
         }
 
+
+        internal static string RenderDescription(string template, string storeName, InvoiceMetadata? metadata)
+        {
+            // Use an empty description rather than expanding a pathological template or sending a partial description.
+            return new TextTemplate(template)
+            {
+                MaxTemplateLength = MaxDescriptionLength,
+                MaxOutputLength = MaxDescriptionLength,
+                NotFoundReplacement = path => $"{{{path}}}",
+                ParsingErrorReplacement = path => $"{{{path}}}"
+            }.Render(new JObject
+            {
+                ["StoreName"] = storeName,
+                ["ItemDescription"] = metadata?.ItemDesc,
+                ["OrderId"] = metadata?.OrderId
+            });
+        }
 
         public async Task<NodeInfo[]> GetNodeInfo(LightningPaymentMethodConfig supportedPaymentMethod, PrefixedInvoiceLogs? invoiceLogs,
             bool? preferOnion = null, bool throws = false)

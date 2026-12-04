@@ -33,18 +33,30 @@ public class TextTemplate(string template)
     public int? MaxTemplateLength { get; init; }
     public int? MaxOutputLength { get; init; }
 
-    public string Render(JObject model)
+    /// <summary>
+    /// Shares a case-insensitive snapshot across templates. The snapshot is created on the first placeholder lookup.
+    /// </summary>
+    public sealed class TemplateModel(JObject model)
+    {
+        private JObject? _lowerCase;
+        internal JObject LowerCase => _lowerCase ??= (JObject)ToLowerCase(model);
+    }
+
+    public string Render(JObject model) => Render(new TemplateModel(model));
+
+    public string Render(TemplateModel model)
     {
         TryRender(model, out var result);
         return result;
     }
 
-    public bool TryRender(JObject model, out string result)
+    public bool TryRender(JObject model, out string result) => TryRender(new TemplateModel(model), out result);
+
+    public bool TryRender(TemplateModel model, out string result)
     {
         result = string.Empty;
         if (template.Length > MaxTemplateLength)
             return false;
-        model = (JObject)ToLowerCase(model);
         var builder = new StringBuilder(MaxOutputLength is int maxLength
             ? Math.Min(template.Length, maxLength)
             : template.Length);
@@ -56,7 +68,7 @@ public class TextTemplate(string template)
                 return false;
             builder.Append(template, offset, literalLength);
 
-            var replacement = RenderMatch(model, match);
+            var replacement = RenderMatch(model.LowerCase, match);
             if (ExceedsMaxOutputLength(builder.Length, replacement.Length))
                 return false;
             builder.Append(replacement);
@@ -165,7 +177,7 @@ public class TextTemplate(string template)
         }
     }
 
-    private JToken ToLowerCase(JToken model)
+    private static JToken ToLowerCase(JToken model)
     {
         if (model is JProperty obj)
             return new JProperty(obj.Name.ToLowerInvariant(), ToLowerCase(obj.Value));

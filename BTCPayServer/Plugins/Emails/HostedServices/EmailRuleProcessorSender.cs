@@ -70,6 +70,7 @@ public class StoreEmailRuleProcessorSender(
             if (actionableRules.Length > 0)
             {
                 var sender = await emailSenderFactory.GetEmailSender(triggEvent.StoreId);
+                var model = new TextTemplate.TemplateModel(triggEvent.Model);
                 foreach (var actionableRule in actionableRules)
                 {
                     var matchedContext = new EmailRuleMatchContext(triggEvent, actionableRule);
@@ -82,9 +83,9 @@ public class StoreEmailRuleProcessorSender(
                         return HtmlEncoder.Default.Encode(v.Value);
                     };
                     var subject = new TextTemplate(actionableRule.Subject ?? "");
-                    AddToMatchedContext(triggEvent.Model, matchedContext.To, actionableRule.To);
-                    AddToMatchedContext(triggEvent.Model, matchedContext.CC, actionableRule.CC);
-                    AddToMatchedContext(triggEvent.Model, matchedContext.BCC, actionableRule.BCC);
+                    AddToMatchedContext(model, matchedContext.To, actionableRule.To);
+                    AddToMatchedContext(model, matchedContext.CC, actionableRule.CC);
+                    AddToMatchedContext(model, matchedContext.BCC, actionableRule.BCC);
 
                     if (triggEvent.Owner is not null)
                         await triggEvent.Owner.BeforeSending(matchedContext);
@@ -95,7 +96,7 @@ public class StoreEmailRuleProcessorSender(
                         // This only happens when a plural placeholder expands to a pathological number of recipients.
                         continue;
                     }
-                    sender.SendEmail(matchedContext.To.ToArray(), matchedContext.CC.ToArray(), matchedContext.BCC.ToArray(), subject.Render(triggEvent.Model), body.Render(triggEvent.Model));
+                    sender.SendEmail(matchedContext.To.ToArray(), matchedContext.CC.ToArray(), matchedContext.BCC.ToArray(), subject.Render(model), body.Render(model));
                 }
             }
         }
@@ -109,7 +110,7 @@ public class StoreEmailRuleProcessorSender(
             transformer.Transform(context);
     }
 
-    private void AddToMatchedContext(JObject model, List<MailboxAddress> mailboxAddresses, string[] rulesAddresses)
+    private void AddToMatchedContext(TextTemplate.TemplateModel model, List<MailboxAddress> mailboxAddresses, string[] rulesAddresses)
     {
         mailboxAddresses.AddRange(ParseEmailAddresses(model, rulesAddresses));
     }
@@ -118,6 +119,9 @@ public class StoreEmailRuleProcessorSender(
         => ParseEmailAddresses(model, [recipient]);
 
     internal static MailboxAddress[] ParseEmailAddresses(JObject model, string[] recipients)
+        => ParseEmailAddresses(new TextTemplate.TemplateModel(model), recipients);
+
+    internal static MailboxAddress[] ParseEmailAddresses(TextTemplate.TemplateModel model, string[] recipients)
     {
         // Apply the same total-field limit as the editor, before parsing any addresses.
         if (recipients.Sum(r => (long)r.Length) + Math.Max(0, recipients.Length - 1) > MaxRecipientsLength)

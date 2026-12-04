@@ -577,7 +577,7 @@ namespace BTCPayServer.Tests
                     : null,
                 loadedPlugins: isActive ? [MakeLoadedPlugin("TestPlugin")] : [],
                 command: (command, "testplugin"),
-                pendingManifest: command is "install" or "enable"
+                pendingManifest: command == "install"
                     ? MakeAvailablePlugin("TestPlugin", "1.1.0")
                     : null);
 

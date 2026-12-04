@@ -38,6 +38,8 @@ public class PluginManagerPlaywrightTests(ITestOutputHelper helper) : UnitTestBa
     public async Task ShowsRuntimeFailureForAutomaticallyDisabledPlugin()
     {
         await using var s = CreatePlaywrightTester(newDb: true);
+        // Chromium allows clipboard access over HTTP on loopback.
+        s.Server.PayTester.HostName = "127.0.0.1";
         await InstallCrashPlugin(s, new Version(1, 2, 3));
 
         await s.StartAsync();

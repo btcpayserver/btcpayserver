@@ -580,9 +580,16 @@ namespace BTCPayServer.Hosting
                     new PermissionDisplay("Send store emails", "Allows sending emails on behalf of all your stores."),
                     new PermissionDisplay("Send selected stores' emails", "Allows sending emails on behalf of the selected stores.")),
                 new PolicyDefinition(
+                    Policies.CanViewPlugins,
+                    new PermissionDisplay("View plugins", "Allows viewing server plugins, pending changes, and full failure diagnostics, which may contain sensitive server information.")),
+                new PolicyDefinition(
+                    Policies.CanManagePlugins,
+                    new PermissionDisplay("Manage plugins", "Allows installing and managing plugins and restarting BTCPay Server. Plugins execute server-side code with the server's privileges."),
+                    includedPermissions: new[] { Policies.CanViewPlugins }),
+                new PolicyDefinition(
                     Policies.CanModifyServerSettings,
                     new PermissionDisplay("Manage your server", "Grants total control on the server settings of your server."),
-                    includedPermissions: new[] { Policies.CanUseInternalLightningNode, Policies.CanManageUsers }),
+                    includedPermissions: new[] { Policies.CanUseInternalLightningNode, Policies.CanManageUsers, Policies.CanManagePlugins }),
                 new PolicyDefinition(
                     Policies.CanModifyStoreSettings,
                     new PermissionDisplay("Modify your stores", "Allows managing invoices on all your stores and modify their settings."),

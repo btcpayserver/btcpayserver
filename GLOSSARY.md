@@ -133,6 +133,20 @@ subscriber's balance.
 The customer-facing area for reviewing and managing a subscriber's plan, credits,
 and invoices.
 
+### Plugins
+
+**Plugin**:
+An extension that adds features to a BTCPay Server instance.
+
+**System plugin**:
+A plugin bundled with BTCPay Server as part of the server itself, rather than
+managed as a separately installed extension.
+
+**Plugin catalog**:
+A directory of available plugins and their published versions, used to discover
+plugins and obtain installation packages.
+[Plugin Builder](https://plugin-builder.btcpayserver.org/) is a plugin catalog.
+
 ### Localization
 
 **Translation dictionary**:

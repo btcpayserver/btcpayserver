@@ -75,11 +75,14 @@ namespace BTCPayServer.Plugins
                    ?? throw new InvalidOperationException();
         }
 
-        public async Task<PublishedVersion> GetPlugin(string pluginSlug, string version)
+        public Task<PublishedVersion> GetPlugin(string pluginSlug, string version) =>
+            GetPlugin(pluginSlug, version, CancellationToken.None);
+
+        public async Task<PublishedVersion> GetPlugin(string pluginSlug, string version, CancellationToken cancellationToken)
         {
             try
             {
-                var result = await HttpClient.GetStringAsync($"api/v1/plugins/{pluginSlug}/versions/{version}");
+                var result = await HttpClient.GetStringAsync($"api/v1/plugins/{pluginSlug}/versions/{version}", cancellationToken);
                 return JsonConvert.DeserializeObject<PublishedVersion>(result, serializerSettings);
             }
             catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
@@ -88,12 +91,15 @@ namespace BTCPayServer.Plugins
             }
         }
 
-        public async Task<PublishedVersion[]> GetPluginVersionsForDownload(string identifier, string btcpayVersion, bool includePreRelease = false, bool includeAllVersions = false)
+        public Task<PublishedVersion[]> GetPluginVersionsForDownload(string identifier, string btcpayVersion, bool includePreRelease = false, bool includeAllVersions = false) =>
+            GetPluginVersionsForDownload(identifier, btcpayVersion, includePreRelease, includeAllVersions, CancellationToken.None);
+
+        public async Task<PublishedVersion[]> GetPluginVersionsForDownload(string identifier, string btcpayVersion, bool includePreRelease, bool includeAllVersions, CancellationToken cancellationToken)
         {
             var queryString = $"?btcpayVersion={btcpayVersion}&includePreRelease={includePreRelease}&includeAllVersions={includeAllVersions}";
             var url = $"api/v1/plugins/{Uri.EscapeDataString(identifier)}{queryString}";
 
-            var result = await HttpClient.GetStringAsync(url);
+            var result = await HttpClient.GetStringAsync(url, cancellationToken);
             return JsonConvert.DeserializeObject<PublishedVersion[]>(result, serializerSettings)
                    ?? throw new InvalidOperationException();
         }

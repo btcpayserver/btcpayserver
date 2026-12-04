@@ -5,6 +5,7 @@
     var hasDisabledPluginsToUninstall = Model.Plugins.Any(plugin =>
         plugin.IsDisabled && plugin.PendingAction != PluginPendingAction.Uninstall);
     var pluginRows = Model.Plugins.Select((plugin, index) => (plugin, index));
+    var updateDependenciesMessage = StringLocalizer["BTCPay Server will try to download the required dependencies before scheduling this update."].Value;
 
     string GetUpdateActionLabel(InstalledPluginRowViewModel plugin) => (plugin.IsDisabled, plugin.UpdateDependenciesMet) switch
     {
@@ -200,7 +201,7 @@
                                                 <button type="submit"
                                                         class="btn btn-link p-2 text-primary installed-plugins__action"
                                                         data-bs-toggle="tooltip"
-                                                        title="@(plugin.UpdateDependenciesMet ? updateActionLabel : StringLocalizer["Schedule the update for when its dependencies are met."].Value)"
+                                                        title="@(plugin.UpdateDependenciesMet ? updateActionLabel : updateDependenciesMessage)"
                                                         aria-label="@StringLocalizer["{0}: {1}", updateActionLabel, pluginName]">
                                                     <vc:icon symbol="actions-download" css-class="ms-0" />
                                                 </button>
@@ -370,7 +371,7 @@
                         <p class="mb-0 text-break" style="white-space: pre-wrap;">@releaseNotes</p>
                         @if (!plugin.UpdateDependenciesMet)
                         {
-                            <p class="text-secondary mt-3 mb-0" text-translate="true">Schedule the update for when its dependencies are met.</p>
+                            <p class="text-secondary mt-3 mb-0">@updateDependenciesMessage</p>
                         }
                     </div>
                     <div class="modal-footer">

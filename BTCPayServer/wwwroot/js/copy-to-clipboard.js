@@ -57,9 +57,11 @@ window.copyToClipboard = async function (e, data) {
         copyEl.value = data;
         (modal || document.body).appendChild(copyEl);
         copyEl.select();
-        document.execCommand('copy');
+        const copied = document.execCommand('copy');
         copyEl.remove();
-        confirmCopy(confirm, message);
+        if (copied) {
+            confirmCopy(confirm, message);
+        }
     }
     if (!modal) {
         item.blur();

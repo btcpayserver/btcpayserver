@@ -24,6 +24,10 @@ create a new key. Keys expired for more than seven days are automatically delete
 Expiration applies only to the credential itself: a key permitted to create keys
 may create one that outlives it.
 
+To limit which endpoints a key can call, turn on **Enable path restrictions**
+when creating it, or set `pathPolicy` through the API. Use Allow/Deny rules to
+choose paths and HTTP methods; see `/docs` for the format.
+
 ## Basic authentication
 
 Basic authentication sends the user's email and password and gives the request the user's unrestricted access. By default, it is available only during the first five minutes after the account is created so the user can bootstrap an API key. The user can enable it indefinitely from their account profile with **Allow Basic authentication for Greenfield API**.

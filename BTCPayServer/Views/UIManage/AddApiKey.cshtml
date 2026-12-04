@@ -18,6 +18,11 @@
     <partial name="_ValidationScriptsPartial"/>
     <script src="~/js/api-key-expiration.js" asp-append-version="true"></script>
     <script>
+        delegate('change', '.api-key-path-policy__toggle', e => {
+            const toggle = e.target
+            toggle.closest('.api-key-path-policy').querySelector('.api-key-path-policy__section').hidden = !toggle.checked
+            toggle.setAttribute('aria-expanded', String(toggle.checked))
+        })
         delegate('click', `form button[value*=':']`, function (e) {
             const { form, value } = e.target
             const [action] = form.getAttribute('action').split('#')
@@ -46,6 +51,26 @@
             </div>
 
             <partial name="_APIKeyExpiration" model="Model"/>
+
+            <div class="form-group api-key-path-policy">
+                <div class="d-flex align-items-center pt-2 mb-3">
+                    <input asp-for="EnablePathPolicy" type="checkbox" class="btcpay-toggle me-3 api-key-path-policy__toggle"
+                           aria-expanded="@Model.EnablePathPolicy" aria-controls="path-policy-section" />
+                    <label asp-for="EnablePathPolicy" class="form-check-label" text-translate="true">Enable path restrictions</label>
+                </div>
+                <div id="path-policy-section" class="api-key-path-policy__section" hidden="@(!Model.EnablePathPolicy)">
+                    <label asp-for="PathPolicy" class="form-label" text-translate="true">Path policy</label>
+                    <textarea asp-for="PathPolicy" class="form-control font-monospace api-key-path-policy__editor" rows="5"
+                              aria-describedby="path-policy-help" spellcheck="false"
+                              placeholder="ALLOW GET,HEAD /api/v1/stores/*/invoices/**&#10;DEFAULT DENY"></textarea>
+                    <span asp-validation-for="PathPolicy" class="text-danger api-key-path-policy__error"></span>
+                    <div id="path-policy-help" class="form-text">
+                        <p text-translate="true">Optional restrictions in addition to permissions. Leave blank for no path restriction. The first matching rule wins.</p>
+                        <p text-translate="true">Use ALLOW or DENY, comma-separated uppercase HTTP methods (or * for all), and a path. End with DEFAULT ALLOW or DEFAULT DENY.</p>
+                        <p text-translate="true">Paths exclude the query string and deployment prefix. Matching ignores case and a trailing slash. Use * for one segment or a terminal /** for a path and its descendants.</p>
+                    </div>
+                </div>
+            </div>
 
             <h5 class="mt-4 mb-3">Permissions</h5>
             <div class="list-group mb-4">

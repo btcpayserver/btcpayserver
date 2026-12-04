@@ -7,6 +7,7 @@ namespace BTCPayServer.Client.Models
     public class CreateApiKeyRequest
     {
         public string Label { get; set; }
+        public string PathPolicy { get; set; }
 
         [JsonConverter(typeof(DateTimeToUnixTime64Converter))]
         public DateTimeOffset? ExpiresAt { get; set; }

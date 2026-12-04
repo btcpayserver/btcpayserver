@@ -56,10 +56,14 @@ namespace BTCPayServer.Security.Greenfield
             if (!await userService.CanLogin(loggingContext))
                 return Fail($"ApiKey authentication failed: {loggingContext.Failures[0].Text.Value}");
 
+            var blob = key.GetBlob();
+            if (!APIKeyPathPolicy.TryParse(blob?.PathPolicy, out var pathPolicy, out _) ||
+                pathPolicy is not null && !pathPolicy.Allows(Request))
+                return Fail("The API key path policy denies this request.");
             var claims = new List<Claim> { new (identityOptions.CurrentValue.ClaimsIdentity.UserIdClaimType, key.UserId) };
             claims.Add(new Claim(GreenfieldConstants.ClaimTypes.APIKeyId, key.Id));
             claims.AddRange((await userManager.GetRolesAsync(key.User)).Select(s => new Claim(identityOptions.CurrentValue.ClaimsIdentity.RoleClaimType, s)));
-            claims.AddRange(Permission.ToPermissions(key.GetBlob()?.Permissions ?? Array.Empty<string>()).Select(permission =>
+            claims.AddRange(Permission.ToPermissions(blob?.Permissions ?? Array.Empty<string>()).Select(permission =>
                 new Claim(GreenfieldConstants.ClaimTypes.Permission, permission.ToString())));
             return AuthenticateResult.Success(new AuthenticationTicket(
                 new ClaimsPrincipal(new ClaimsIdentity(claims, GreenfieldConstants.AuthenticationType)),

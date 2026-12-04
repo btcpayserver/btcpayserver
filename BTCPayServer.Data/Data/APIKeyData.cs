@@ -63,6 +63,7 @@ namespace BTCPayServer.Data
     public class APIKeyBlob
     {
         public string[] Permissions { get; set; }
+        public string PathPolicy { get; set; }
 
     }
 }

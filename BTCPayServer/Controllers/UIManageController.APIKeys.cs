@@ -169,6 +169,8 @@ namespace BTCPayServer.Controllers
         [HttpPost("~/api-keys/authorize")]
         public async Task<IActionResult> AuthorizeAPIKey([FromForm] AuthorizeApiKeysViewModel viewModel)
         {
+            // Applications cannot request path policies through the consent flow.
+            viewModel.PathPolicy = null;
             if (!IsSafeRedirect(viewModel.RedirectUrl))
             {
                 viewModel.RedirectUrl = null;
@@ -264,6 +266,10 @@ namespace BTCPayServer.Controllers
             }
 
             ValidateExpiration(viewModel);
+            if (!viewModel.EnablePathPolicy)
+                viewModel.PathPolicy = null;
+            if (!APIKeyPathPolicy.TryParse(viewModel.PathPolicy, out _, out var policyError))
+                ModelState.AddModelError(nameof(viewModel.PathPolicy), policyError);
             if (!ModelState.IsValid)
             {
                 return View(viewModel);
@@ -455,7 +461,8 @@ namespace BTCPayServer.Controllers
             };
             key.SetBlob(new APIKeyBlob
             {
-                Permissions = GetPermissionsFromViewModel(viewModel).Select(p => p.ToString()).Distinct().ToArray()
+                Permissions = GetPermissionsFromViewModel(viewModel).Select(p => p.ToString()).Distinct().ToArray(),
+                PathPolicy = string.IsNullOrWhiteSpace(viewModel.PathPolicy) ? null : viewModel.PathPolicy
             });
             await _apiKeyRepository.CreateKey(key);
             return key;
@@ -526,6 +533,8 @@ namespace BTCPayServer.Controllers
         public class AddApiKeyViewModel
         {
             public string Label { get; set; }
+            public bool EnablePathPolicy { get; set; }
+            public string PathPolicy { get; set; }
             public string Expiration { get; set; } = "none";
             public string CustomExpirationDate { get; set; }
             public DateTimeOffset? CustomExpiresAt { get; set; }

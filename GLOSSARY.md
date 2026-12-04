@@ -13,7 +13,8 @@ stores and server features.
 
 **API key**:
 A credential that lets an application act on behalf of an account within granted
-permissions, optionally limited by an expiration.
+permissions, optionally limited by an expiration or restrictions on the request
+paths and HTTP methods it may use.
 
 **Store**:
 The payment, checkout, exchange-rate, user-access, and integration settings for

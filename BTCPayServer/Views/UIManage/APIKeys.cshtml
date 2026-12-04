@@ -34,8 +34,6 @@
                     <th text-translate="true">Id</th>
                     <th text-translate="true">Label</th>
                     <th text-translate="true">Expiration</th>
-                    <th text-translate="true" class="w-125px">Key</th>
-                    <th text-translate="true">Permissions</th>
                     <th class="actions-col"></th>
                 </tr>
                 </thead>
@@ -45,6 +43,7 @@
                     }
                     @foreach (var keyData in Model.ApiKeyDatas)
                     {
+                        var detailsId = $"api-key-details-{keyData.Id}";
                         <tr>
                             <td class="date-col">@keyData.CreatedAt?.ToBrowserDate()</td>
                             <td><code>@keyData.Id</code></td>
@@ -64,52 +63,72 @@
                                 }
                             </td>
                             <td>
-                                @if (keyData.Key is not null)
-                                {
-                                    <code class="hide-when-js">@keyData.Key</code>
-                                    <button type="button" class="btn btn-link only-for-js p-0" data-reveal-btn text-translate="true">Reveal</button>
-                                    <div hidden class="gap-2 align-items-center">
-                                        <code>@keyData.Key</code>
-                                        <button type="button" class="btn btn-link d-flex p-0 clipboard-button" data-clipboard="@keyData.Key">
-                                            <vc:icon symbol="actions-copy" />
-                                        </button>
+                                <div class="d-flex align-items-center justify-content-end gap-3">
+                                    <div class="d-flex align-items-center gap-1">
+                                        <a asp-action="DeleteAPIKey" asp-route-apiKeyId="@keyData.Id" asp-controller="UIManage" data-bs-toggle="modal" data-bs-target="#ConfirmModal" data-description="Any application using the API key <strong>@Html.Encode(keyData.Label ?? (keyData.Prefix + "..."))</strong> will immediately lose access." data-confirm-input="@StringLocalizer["Delete"]" text-translate="true">Delete</a>
+                                        @if (keyData.Key is not null)
+                                        {
+                                            <span>-</span>
+                                            <button type="button" class="api-key-list__qr btn btn-link only-for-js p-0" data-qr="@index" text-translate="true">Show QR</button>
+                                        }
+                                        <span>-</span>
+                                        <a class="api-key-list__view-usage" asp-action="APIKeyPermissionAnalysis" asp-route-apiKeyId="@keyData.Id" asp-controller="UIManage" text-translate="true">View Usage</a>
                                     </div>
-                                }
-                                else
-                                {
-                                    <span>@(keyData.Prefix + "...")</span>
-                                }
+                                    <button class="api-key-list__details-toggle accordion-button collapsed only-for-js ms-0 d-inline-block w-auto"
+                                            type="button" data-bs-toggle="collapse" data-bs-target="#@detailsId"
+                                            aria-expanded="false" aria-controls="@detailsId" aria-label="@StringLocalizer["Show API key details"]">
+                                        <vc:icon symbol="caret-down" />
+                                    </button>
+                                </div>
                             </td>
-                            <td>
-                                @{
-                                    var permissions = keyData.GetBlob().Permissions;
-                                }
-                                @if (!permissions.Any())
-                                {
-                                    <span class="info-note text-warning">
-                                        <vc:icon symbol="warning" />
-                                        <span text-translate="true">No permissions</span>
-                                    </span>
-                                }
-                                else
-                                {
-                                    @foreach (var permission in Permission.ToPermissions(permissions).Select(c => c.ToString()).Distinct().ToArray())
-                                    {
-                                        <div><code class="text-break">@permission</code></div>
-                                    }
-                                }
-                            </td>
-                            <td>
-                                <div class="d-flex align-items-center justify-content-end gap-1">
-                                    <a asp-action="DeleteAPIKey" asp-route-apiKeyId="@keyData.Id" asp-controller="UIManage" data-bs-toggle="modal" data-bs-target="#ConfirmModal" data-description="Any application using the API key <strong>@Html.Encode(keyData.Label ?? (keyData.Prefix + "..."))</strong> will immediately lose access." data-confirm-input="@StringLocalizer["Delete"]" text-translate="true">Delete</a>
+                        </tr>
+                        <tr id="@detailsId" class="api-key-list__details collapse">
+                            <td colspan="5" class="border-top-0">
+                                <div class="api-key-list__key mb-3">
+                                    <h6 text-translate="true">Key</h6>
                                     @if (keyData.Key is not null)
                                     {
-                                        <span>-</span>
-                                        <button type="button" class="btn btn-link only-for-js p-0" data-qr="@index" text-translate="true">Show QR</button>
+                                        <code class="hide-when-js">@keyData.Key</code>
+                                        <button type="button" class="api-key-list__reveal btn btn-link only-for-js p-0" text-translate="true">Reveal</button>
+                                        <div hidden class="gap-2 align-items-center">
+                                            <code>@keyData.Key</code>
+                                            <button type="button" class="btn btn-link d-flex p-0 clipboard-button" data-clipboard="@keyData.Key">
+                                                <vc:icon symbol="actions-copy" />
+                                            </button>
+                                        </div>
                                     }
-                                    <span>-</span>
-                                    <a class="api-key-list__view-usage" asp-action="APIKeyPermissionAnalysis" asp-route-apiKeyId="@keyData.Id" asp-controller="UIManage" text-translate="true">View Usage</a>
+                                    else
+                                    {
+                                        <span>@(keyData.Prefix + "...")</span>
+                                    }
                                 </div>
+                                <div class="api-key-list__permissions mb-3">
+                                    <h6 text-translate="true">Permissions</h6>
+                                    @{
+                                        var permissions = keyData.GetBlob().Permissions;
+                                    }
+                                    @if (!permissions.Any())
+                                    {
+                                        <span class="info-note text-warning">
+                                            <vc:icon symbol="warning" />
+                                            <span text-translate="true">No permissions</span>
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var permission in Permission.ToPermissions(permissions).Select(c => c.ToString()).Distinct().ToArray())
+                                        {
+                                            <div><code class="text-break">@permission</code></div>
+                                        }
+                                    }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(keyData.GetBlob().PathPolicy))
+                                {
+                                    <div class="api-key-list__path-policy">
+                                        <h6 text-translate="true">Path policy</h6>
+                                        <pre class="api-key-list__path-policy-text mt-2">@keyData.GetBlob().PathPolicy</pre>
+                                    </div>
+                                }
                             </td>
                         </tr>
                         index++;
@@ -134,7 +153,7 @@
     <script src="~/vendor/vue-qrcode-reader/VueQrcodeReader.umd.min.js" asp-append-version="true"></script>
 
     <script>
-        delegate('click', '[data-reveal-btn]', e => {
+        delegate('click', '.api-key-list__reveal', e => {
             const $container = e.target.parentElement.querySelector('[hidden]')
             e.target.setAttribute('hidden', 'true')
             $container.removeAttribute('hidden')
@@ -147,7 +166,7 @@
                                 Host = CallbackGenerator.GetRequestBaseUrl().ToString()
                             }));
             const qrApp = initQRShow({ title: "API Key QR" });
-            delegate("click", "button[data-qr]", e => {
+            delegate("click", ".api-key-list__qr", e => {
                 e.preventDefault();
                 const { qr } = e.target.dataset;
                 const data = apiKeys[qr];

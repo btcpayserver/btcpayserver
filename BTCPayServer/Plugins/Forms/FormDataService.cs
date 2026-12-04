@@ -132,7 +132,8 @@ public class FormDataService
 
     public bool Validate(Form form, ModelStateDictionary modelState)
     {
-        _formProviders.Validate(form, modelState);
+        var context = new FormComponentContext(form);
+        _formProviders.Validate(context, modelState);
         var amountFields = $"{InvoiceParameterPrefix}amount";
         var addAdjustment = $"{InvoiceParameterPrefix}amount_adjustment";
         var multiplyAdjustment = $"{InvoiceParameterPrefix}amount_multiply_adjustment";
@@ -142,7 +143,7 @@ public class FormDataService
                 !field.FullName.StartsWith(addAdjustment) &&
                 !field.FullName.StartsWith(multiplyAdjustment))
                 continue;
-            var value = GetValue(form, field.Field);
+            var value = GetValue(context, field.Field);
             if (!string.IsNullOrEmpty(value) &&
                 !decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out _))
                 modelState.AddModelError(field.Field.Name, "Invalid numeric value");
@@ -171,22 +172,24 @@ public class FormDataService
 
     public CreateInvoiceRequest GenerateInvoiceParametersFromForm(Form form)
     {
+        var context = new FormComponentContext(form);
+        var fieldsByFullName = context.FieldsByFullName;
         var hasMappedPrice = false;
         string? GetPriceValue(Field? field, bool optional = false)
         {
-            var value = GetValue(form, field);
+            var value = GetValue(context, field);
             if (field?.Type == "mirror" &&
                 field.AdditionalData?.TryGetValue("valuemap", out var valueMap) is true && valueMap is JObject)
             {
                 hasMappedPrice = true;
                 if (string.IsNullOrEmpty(value) &&
-                    (!optional || !string.IsNullOrEmpty(form.GetFieldByFullName(field.Value)?.Value)))
+                    (!optional || !string.IsNullOrEmpty(field.Value is null ? null : fieldsByFullName.GetValueOrDefault(field.Value)?.Value)))
                     throw new FormatException("No price matches this value");
             }
             return value;
         }
 
-        var amtRaw = GetPriceValue(form.GetFieldByFullName($"{InvoiceParameterPrefix}amount"));
+        var amtRaw = GetPriceValue(fieldsByFullName.GetValueOrDefault($"{InvoiceParameterPrefix}amount"));
         var amt = string.IsNullOrEmpty(amtRaw) ? (decimal?) null : decimal.Parse(amtRaw, CultureInfo.InvariantCulture);
         foreach (var f in form.GetAllFields())
         {
@@ -230,31 +233,38 @@ public class FormDataService
         }
         return new CreateInvoiceRequest
         {
-            Currency = GetValue(form, $"{InvoiceParameterPrefix}currency"),
+            Currency = GetValue(context, fieldsByFullName.GetValueOrDefault($"{InvoiceParameterPrefix}currency")),
             Amount = amt,
-            Metadata = GetValues(form),
+            Metadata = GetValues(context),
         };
     }
 
     public string? GetValue(Form form, string field)
     {
-        return GetValue(form, form.GetFieldByFullName(field));
+        var context = new FormComponentContext(form);
+        return GetValue(context, context.FieldsByFullName.GetValueOrDefault(field));
     }
 
     public string? GetValue(Form form, Field? field)
-    {
-        if (field is null)
-        {
-            return null;
-        }
-        return _formProviders.TypeToComponentProvider.TryGetValue(field.Type, out var formComponentProvider) ? formComponentProvider.GetValue(form, field) : field.Value;
-    }
+        => field is null ? null : GetValue(new FormComponentContext(form), field);
 
     public JObject GetValues(Form form)
+        => GetValues(new FormComponentContext(form));
+
+    private string? GetValue(FormComponentContext context, Field? field)
+    {
+        if (field is null)
+            return null;
+        return _formProviders.TypeToComponentProvider.TryGetValue(field.Type, out var provider)
+            ? provider.GetValue(context, field)
+            : field.Value;
+    }
+
+    private JObject GetValues(FormComponentContext context)
     {
         var r = new JObject();
 
-        foreach (var f in form.GetAllFields())
+        foreach (var f in context.Form.GetAllFields())
         {
             var node = r;
             for (int i = 0; i < f.Path.Count - 1; i++)
@@ -269,19 +279,17 @@ public class FormDataService
                 node = child;
             }
 
-            node[f.Field.Name] = GetValue(form, f.Field);
+            node[f.Field.Name] = GetValue(context, f.Field);
         }
         return r;
     }
     
     public void SetValues(Form form, JObject values)
     {
-        
-        var fields = form.GetAllFields().ToDictionary(k => k.FullName, k => k.Field);
-        SetValues(fields, new List<string>(), values);
+        SetValues(new FormComponentContext(form), new List<string>(), values);
     }
 
-    private void SetValues(Dictionary<string, Field> fields, List<string> path, JObject values)
+    private void SetValues(FormComponentContext context, List<string> path, JObject values)
     {
         foreach (var prop in values.Properties())
         {
@@ -290,16 +298,16 @@ public class FormDataService
             propPath.Add(prop.Name);
             if (prop.Value.Type == JTokenType.Object)
             {
-                SetValues(fields, propPath, (JObject)prop.Value);
+                SetValues(context, propPath, (JObject)prop.Value);
             }
             else if (prop.Value.Type == JTokenType.String)
             {
                 var fullName = string.Join('_', propPath.Where(s => !string.IsNullOrEmpty(s)));
-                if (fields.TryGetValue(fullName, out var f) && !f.Constant)
+                if (context.FieldsByFullName.TryGetValue(fullName, out var f) && !f.Constant)
                 {
                     if (_formProviders.TypeToComponentProvider.TryGetValue(f.Type, out var formComponentProvider))
                     {
-                        formComponentProvider.SetValue(f, prop.Value);
+                        formComponentProvider.SetValue(context, f, prop.Value);
                     }
                 }
             }

@@ -9,14 +9,14 @@ namespace BTCPayServer.Forms;
 
 public class HtmlSelectFormProvider : FormComponentProviderBase
 {
-    public override void Register(Dictionary<string, IFormComponentProvider> typeToComponentProvider)
+    public override void Register(FormComponentRegistrationContext context)
     {
-        typeToComponentProvider.Add("select", this);
+        context.TypeToComponentProvider.Add("select", this);
     }
 
     public override string View => "Forms/SelectElement";
 
-    public override void Validate(Form form, Field field)
+    public override void Validate(FormComponentContext context, Field field)
     {
         if (field.Required)
         {

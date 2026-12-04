@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using BTCPayServer.Abstractions.Form;
 using BTCPayServer.Validation;
@@ -7,7 +6,7 @@ namespace BTCPayServer.Forms;
 
 public class HtmlInputFormProvider : FormComponentProviderBase
 {
-    public override void Register(Dictionary<string, IFormComponentProvider> typeToComponentProvider)
+    public override void Register(FormComponentRegistrationContext context)
     {
         foreach (var t in new[] {
             "text",
@@ -24,11 +23,11 @@ public class HtmlInputFormProvider : FormComponentProviderBase
             "number",
             "url",
             "tel"})
-            typeToComponentProvider.Add(t, this);
+            context.TypeToComponentProvider.Add(t, this);
     }
     public override string View => "Forms/InputElement";
 
-    public override void Validate(Form form, Field field)
+    public override void Validate(FormComponentContext context, Field field)
     {
         if (field.Required)
         {

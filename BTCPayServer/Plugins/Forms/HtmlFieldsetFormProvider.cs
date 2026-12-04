@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using BTCPayServer.Abstractions.Form;
 using Newtonsoft.Json.Linq;
 
@@ -8,22 +7,22 @@ public class HtmlFieldsetFormProvider : IFormComponentProvider
 {
     public string View => "Forms/FieldSetElement";
 
-    public void Register(Dictionary<string, IFormComponentProvider> typeToComponentProvider)
+    public void Register(FormComponentRegistrationContext context)
     {
-        typeToComponentProvider.Add("fieldset", this);
+        context.TypeToComponentProvider.Add("fieldset", this);
     }
 
-    public string GetValue(Form form, Field field)
+    public string GetValue(FormComponentContext context, Field field)
     {
         return null;
     }
 
-    public void SetValue(Field field, JToken value)
+    public void SetValue(FormComponentContext context, Field field, JToken value)
     {
         //ignored
     }
 
-    public void Validate(Form form, Field field)
+    public void Validate(FormComponentContext context, Field field)
     {
         field.Value = null;
     }

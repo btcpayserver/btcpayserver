@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using BTCPayServer.Abstractions.Form;
 
@@ -6,14 +5,14 @@ namespace BTCPayServer.Forms;
 
 public class HtmlTextareaFormProvider : FormComponentProviderBase
 {
-    public override void Register(Dictionary<string, IFormComponentProvider> typeToComponentProvider)
+    public override void Register(FormComponentRegistrationContext context)
     {
-        typeToComponentProvider.Add("textarea", this);
+        context.TypeToComponentProvider.Add("textarea", this);
     }
 
     public override string View => "Forms/TextareaElement";
 
-    public override void Validate(Form form, Field field)
+    public override void Validate(FormComponentContext context, Field field)
     {
         if (field.Required)
             ValidateField<RequiredAttribute>(field);

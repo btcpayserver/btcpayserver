@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using BTCPayServer.Abstractions.Form;
 using Newtonsoft.Json.Linq;
@@ -8,10 +7,10 @@ namespace BTCPayServer.Forms;
 public interface IFormComponentProvider
 {
     string View { get; }
-    void Validate(Form form, Field field);
-    void Register(Dictionary<string, IFormComponentProvider> typeToComponentProvider);
-    string GetValue(Form form, Field field);
-    void SetValue(Field field, JToken value);
+    void Validate(FormComponentContext context, Field field);
+    void Register(FormComponentRegistrationContext context);
+    string GetValue(FormComponentContext context, Field field);
+    void SetValue(FormComponentContext context, Field field, JToken value);
 }
 
 public abstract class FormComponentProviderBase : IFormComponentProvider
@@ -19,18 +18,18 @@ public abstract class FormComponentProviderBase : IFormComponentProvider
     protected const int MaxValueLength = 10_000;
 
     public abstract string View { get; }
-    public abstract void Register(Dictionary<string, IFormComponentProvider> typeToComponentProvider);
-    public virtual string GetValue(Form form, Field field)
+    public abstract void Register(FormComponentRegistrationContext context);
+    public virtual string GetValue(FormComponentContext context, Field field)
     {
         return field.Value;
     }
 
-    public void SetValue(Field field, JToken value)
+    public void SetValue(FormComponentContext context, Field field, JToken value)
     {
         field.Value = value.ToString();
     }
 
-    public abstract void Validate(Form form, Field field);
+    public abstract void Validate(FormComponentContext context, Field field);
 
     public void ValidateField<T>(Field field) where T : ValidationAttribute, new()
     {

@@ -7,22 +7,22 @@ namespace BTCPayServer.Forms;
 public class FieldValueMirror : IFormComponentProvider
 {
     public string View { get; } = null;
-    public void Validate(Form form, Field field)
+    public void Validate(FormComponentContext context, Field field)
     {
-        if (form.GetFieldByFullName(field.Value) is null)
+        if (field.Value is null || !context.FieldsByFullName.ContainsKey(field.Value))
         {
             field.ValidationErrors = new List<string> {$"{field.Name} requires {field.Value} to be present"};
         }
     }
 
-    public void Register(Dictionary<string, IFormComponentProvider> typeToComponentProvider)
+    public void Register(FormComponentRegistrationContext context)
     {
-        typeToComponentProvider.Add("mirror", this);
+        context.TypeToComponentProvider.Add("mirror", this);
     }
 
-    public string GetValue(Form form, Field field)
+    public string GetValue(FormComponentContext context, Field field)
     {
-        var rawValue = form.GetFieldByFullName(field.Value)?.Value;
+        var rawValue = field.Value is null ? null : context.FieldsByFullName.GetValueOrDefault(field.Value)?.Value;
         if (string.IsNullOrEmpty(rawValue))
             return null;
 
@@ -37,7 +37,7 @@ public class FieldValueMirror : IFormComponentProvider
         return rawValue;
     }
 
-    public void SetValue(Field field, JToken value)
+    public void SetValue(FormComponentContext context, Field field, JToken value)
     {
         //ignored
     }

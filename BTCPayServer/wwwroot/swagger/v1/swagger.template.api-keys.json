@@ -23,6 +23,9 @@
                     "200": {
                         "description": "The key has been deleted"
                     },
+                    "401": {
+                        "$ref": "#/components/responses/ApiKeyAuthenticationFailed"
+                    },
                     "404": {
                         "description": "The key is not found for this user"
                     }
@@ -63,6 +66,9 @@
                     "200": {
                         "description": "The key has been deleted"
                     },
+                    "401": {
+                        "$ref": "#/components/responses/ApiKeyAuthenticationFailed"
+                    },
                     "404": {
                         "description": "The key is not found for this user"
                     }
@@ -97,7 +103,7 @@
                         }
                     },
                     "401": {
-                        "description": "Missing authorization",
+                        "description": "Missing or invalid API key, including a request denied by its path policy.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -135,7 +141,7 @@
                         }
                     },
                     "401": {
-                        "description": "Missing authorization",
+                        "description": "Missing or invalid API key, including a request denied by its path policy.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -181,7 +187,7 @@
                         }
                     },
                     "401": {
-                        "description": "Missing authorization",
+                        "description": "Missing or invalid API key, including a request denied by its path policy.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -219,6 +225,9 @@
                                         "format": "int64",
                                         "description": "Expiration time in Unix seconds, or null for no expiration.",
                                         "nullable": true
+                                    },
+                                    "pathPolicy": {
+                                        "$ref": "#/components/schemas/ApiKeyPathPolicy"
                                     },
                                     "permissions": {
                                         "type": "array",
@@ -277,7 +286,7 @@
                         }
                     },
                     "401": {
-                        "description": "Missing authorization",
+                        "description": "Missing or invalid API key, including a request denied by its path policy.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -316,6 +325,9 @@
                                         "description": "Expiration time in Unix seconds, or null for no expiration.",
                                         "nullable": true
                                     },
+                                    "pathPolicy": {
+                                        "$ref": "#/components/schemas/ApiKeyPathPolicy"
+                                    },
                                     "permissions": {
                                         "type": "array",
                                         "description": "The permissions granted to this API Key (See API Key Authentication)",
@@ -341,7 +353,25 @@
         }
     },
     "components": {
+        "responses": {
+            "ApiKeyAuthenticationFailed": {
+                "description": "Missing or invalid API key, including a request denied by its path policy.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ProblemDetails"
+                        }
+                    }
+                }
+            }
+        },
         "schemas": {
+            "ApiKeyPathPolicy": {
+                "type": "string",
+                "nullable": true,
+                "description": "Optional additional request restrictions. Blank or null means no path restriction. Each line is ALLOW or DENY, comma-separated uppercase HTTP methods (or *), and an application-relative path. The first matching rule wins; the required final line is DEFAULT ALLOW or DEFAULT DENY. Paths exclude query strings and deployment prefixes, ignore case and one trailing slash, and support whole-segment * and terminal /** (including the base path). Invalid policies reject creation with line-specific errors. A denied path fails API-key authentication with HTTP 401 and code unauthenticated, including self-inspection and self-revocation. Anonymous access and independent cookie authentication remain available. Policies do not grant permissions and are not inherited by keys created using this key.",
+                "example": "ALLOW GET,HEAD /api/v1/stores/*/invoices/**\nDEFAULT DENY"
+            },
             "ApiKeyData": {
                 "type": "object",
                 "additionalProperties": false,
@@ -373,6 +403,9 @@
                         "format": "int64",
                         "description": "Expiration time in Unix seconds, or null for no expiration.",
                         "nullable": true
+                    },
+                    "pathPolicy": {
+                        "$ref": "#/components/schemas/ApiKeyPathPolicy"
                     },
                     "permissions": {
                         "type": "array",

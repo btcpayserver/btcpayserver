@@ -31,6 +31,61 @@ namespace BTCPayServer.Tests
 
         [Fact]
         [Trait("Playwright", "Playwright-2")]
+        public async Task CanCreateApiKeyWithPathPolicy()
+        {
+            await using var s = CreatePlaywrightTester();
+            await s.StartAsync();
+            var user = s.Server.NewAccount();
+            await user.GrantAccessAsync();
+            await s.GoToLogin();
+            await s.LogIn(user.RegisterDetails.Email, user.RegisterDetails.Password);
+            await s.GoToProfile(ManageNavPages.APIKeys);
+            await s.ClickPagePrimary();
+            var editor = s.Page.Locator(".api-key-path-policy__editor");
+            await Expect(editor).ToBeHiddenAsync();
+            var toggle = s.Page.Locator(".api-key-path-policy__toggle");
+            await toggle.CheckAsync();
+            await Expect(editor).ToBeVisibleAsync();
+            await editor.FillAsync("ALLOW GET /api/v1/api-keys/current");
+            await s.ClickPagePrimary();
+            await Expect(s.Page.Locator(".api-key-path-policy__error")).ToContainTextAsync("DEFAULT");
+            await Expect(toggle).ToBeCheckedAsync();
+            await Expect(editor).ToBeVisibleAsync();
+            const string policy = "ALLOW GET /api/v1/api-keys/current\nDEFAULT DENY";
+            await editor.FillAsync(policy);
+            await s.ClickPagePrimary();
+            var key = await (await s.FindAlertMessage()).Locator("code").TextContentAsync();
+            var details = s.Page.Locator(".api-key-list__details").Filter(new() { HasText = policy });
+            await Expect(details).ToBeHiddenAsync();
+            await s.Page.Locator(".api-key-list__details-toggle").First.ClickAsync();
+            await Expect(details).ToBeVisibleAsync();
+            await Expect(details.Locator(".api-key-list__path-policy-text")).ToHaveTextAsync(policy);
+            await Expect(details.Locator(".api-key-list__permissions")).ToContainTextAsync("No permissions");
+            await details.Locator(".api-key-list__reveal").ClickAsync();
+            await Expect(details.Locator(".api-key-list__key code").Last).ToHaveTextAsync(key);
+            Assert.Equal(policy, (await user.CreateClientFromAPIKey(key).GetCurrentAPIKeyInfo()).PathPolicy.ReplaceLineEndings("\n"));
+
+            // A valid cookie can authenticate independently of the denied API key.
+            foreach (var path in new[] { "account/apikeys", $"{TestApiPath}/mixed-auth" })
+            {
+                var response = await s.Page.Context.APIRequest.GetAsync(new Uri(s.ServerUri, path).ToString(),
+                    new() { Headers = new Dictionary<string, string> { ["Authorization"] = $"token {key}" }, MaxRedirects = 0 });
+                Assert.Equal(200, response.Status);
+            }
+
+            // Turning the toggle off must not save a hidden, previously entered policy.
+            await s.ClickPagePrimary();
+            await s.Page.Locator(".api-key-path-policy__toggle").CheckAsync();
+            await editor.FillAsync("DEFAULT DENY");
+            await s.Page.Locator(".api-key-path-policy__toggle").UncheckAsync();
+            await Expect(editor).ToBeHiddenAsync();
+            await s.ClickPagePrimary();
+            var unrestrictedKey = await (await s.FindAlertMessage()).Locator("code").TextContentAsync();
+            Assert.Null((await user.CreateClientFromAPIKey(unrestrictedKey).GetCurrentAPIKeyInfo()).PathPolicy);
+        }
+
+        [Fact]
+        [Trait("Playwright", "Playwright-2")]
         public async Task CanCreateApiKeys()
         {
             //there are 2 ways to create api keys:
@@ -822,6 +877,14 @@ namespace BTCPayServer.Tests
         GreenfieldStoresController greenfieldStoresController)
         : ControllerBase
     {
+        [HttpGet("anonymous")]
+        [AllowAnonymous]
+        public string Anonymous() => "public";
+
+        [HttpGet("mixed-auth")]
+        [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie + "," + AuthenticationSchemes.GreenfieldAPIKeys)]
+        public string MixedAuthentication() => User.GetId();
+
         [HttpGet("me/id")]
         [Authorize(Policy = Policies.CanViewProfile, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         public string GetCurrentUserId() => User.GetId();

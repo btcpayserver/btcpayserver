@@ -67,8 +67,7 @@ public class ConfiguredServerUrlTests(ITestOutputHelper helper) : UnitTestBase(h
         await s.ClickPagePrimary();
         await s.ClickPagePrimary();
         var apiKey = await (await s.FindAlertMessage()).Locator("code").TextContentAsync();
-        var apiKeyRow = s.Page.Locator("tr").Filter(new() { HasText = apiKey });
-        await apiKeyRow.Locator("button[data-qr]").ClickAsync();
+        await s.Page.Locator(".api-key-list__qr").ClickAsync();
         var qrData = await s.Page.Locator(".truncate-center.form-control-plaintext").GetAttributeAsync("data-text");
         var apiKeyPayload = JObject.Parse(qrData!);
         Assert.Equal(apiKey, apiKeyPayload.Value<string>("apiKey"));

@@ -1259,12 +1259,22 @@ namespace BTCPayServer.Tests
         {
             var template = TextTemplate.CreateUrlTemplate("{Value}");
             Assert.Equal(TextTemplate.MaxUrlLength, template.MaxOutputLength);
+            Assert.Equal(TextTemplate.MaxUrlLength, template.MaxTemplateLength);
             Assert.Equal(new string('a', TextTemplate.MaxUrlLength),
                 template.Render(new JObject { ["Value"] = new string('a', TextTemplate.MaxUrlLength) }));
+            Assert.True(template.TryRender(new JObject { ["Value"] = new string('a', TextTemplate.MaxUrlLength) }, out var ok));
+            Assert.Equal(TextTemplate.MaxUrlLength, ok.Length);
             Assert.Empty(template.Render(new JObject { ["Value"] = new string('a', TextTemplate.MaxUrlLength + 1) }));
+            Assert.False(template.TryRender(new JObject { ["Value"] = new string('a', TextTemplate.MaxUrlLength + 1) }, out var tooLongOutput));
+            Assert.Empty(tooLongOutput);
 
             template = TextTemplate.CreateUrlTemplate(string.Concat(Enumerable.Repeat("{Value}", 100_000)));
             Assert.Empty(template.Render(new JObject { ["Value"] = new string('%', 500) }));
+
+            var oversizedTemplate = TextTemplate.CreateUrlTemplate("{Empty}" + new string('a', TextTemplate.MaxUrlLength - 6));
+            Assert.False(oversizedTemplate.TryRender(new JObject { ["Empty"] = "" }, out var rejectedTemplateOutput));
+            Assert.Empty(rejectedTemplateOutput);
+            Assert.Empty(oversizedTemplate.Render(new JObject { ["Empty"] = "" }));
         }
 
         [Fact]

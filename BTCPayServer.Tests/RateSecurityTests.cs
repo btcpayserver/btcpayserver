@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -64,6 +66,26 @@ public class RateSecurityTests
 
         foreach (var provider in providers)
             await Assert.ThrowsAsync<HttpRequestException>(() => provider.GetRatesAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public void RateQueryLimitsEnforcePairCountAndLengthBounds()
+    {
+        var maxPairs = Enumerable.Range(0, RateQueryLimits.MaxPairs).Select(i => $"C{i}_USD").ToArray();
+        var maxQuery = string.Join(',', maxPairs);
+
+        Assert.False(RateQueryLimits.IsExceeded((string)null));
+        Assert.False(RateQueryLimits.IsExceeded(string.Empty));
+        Assert.False(RateQueryLimits.IsExceeded(maxQuery));
+        Assert.True(RateQueryLimits.IsExceeded($"{maxQuery},C50_USD"));
+        Assert.False(RateQueryLimits.IsExceeded(new string('A', RateQueryLimits.MaxLength)));
+        Assert.True(RateQueryLimits.IsExceeded(new string('A', RateQueryLimits.MaxLength + 1)));
+
+        Assert.False(RateQueryLimits.IsExceeded((IEnumerable<string>)null));
+        Assert.False(RateQueryLimits.IsExceeded(maxPairs));
+        Assert.True(RateQueryLimits.IsExceeded(maxPairs.Append("C50_USD")));
+        Assert.False(RateQueryLimits.IsExceeded([new string('A', RateQueryLimits.MaxLength)]));
+        Assert.True(RateQueryLimits.IsExceeded([new string('A', RateQueryLimits.MaxLength), "B"]));
     }
 
     private sealed class FixedRateProvider(params PairRate[] rates) : IRateProvider

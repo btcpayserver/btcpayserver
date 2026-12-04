@@ -13,12 +13,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using BTCPayServer.Abstractions.Contracts;
 using BTCPayServer.Abstractions.Extensions;
+using BTCPayServer.Abstractions.Form;
 using BTCPayServer.Controllers;
 using BTCPayServer.Client;
+using BTCPayServer.Client.JsonConverters;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Configuration;
 using BTCPayServer.Data;
 using BTCPayServer.Data.Subscriptions;
+using BTCPayServer.Forms;
 using BTCPayServer.HostedServices;
 using BTCPayServer.Hosting;
 using BTCPayServer.JsonConverters;
@@ -1236,6 +1239,23 @@ namespace BTCPayServer.Tests
             Assert.Equal(-1000.00m, (-1000.0001m).RoundToSignificant(2));
             Assert.Equal(0, GetCurrencyNameTable().GetNumberFormatInfo("ARS").CurrencyDecimalDigits);
             Assert.Equal(0, GetCurrencyNameTable().GetNumberFormatInfo("COP").CurrencyDecimalDigits);
+        }
+
+        [Fact]
+        public void CurrencyTableRejectsInvisiblePaddingAndCapsOversizedCodes()
+        {
+            var table = GetCurrencyNameTable();
+            Assert.NotNull(table.GetCurrencyData("USD", false));
+            Assert.Null(table.GetCurrencyData("USD\u200B", false));
+
+            var oversized = new string('X', CurrencyNameTable.MaxCurrencyCodeLength + 1);
+            Assert.Null(table.GetCurrencyData(oversized, false));
+            Assert.Equal("?", table.GetCurrencyData(oversized, true).Code);
+            Assert.Null(table.GetCurrencyProvider(oversized));
+            Assert.Equal("?", table.GetNumberFormatInfo(oversized, true).CurrencySymbol);
+
+            var displayFormatter = new DisplayFormatter(table);
+            Assert.Equal("1.23 ?", displayFormatter.Currency(1.23m, oversized));
         }
 
         [Fact]
@@ -2968,6 +2988,65 @@ bc1qfzu57kgu5jthl934f9xrdzzx8mmemx7gn07tf0grnvz504j6kzusu2v0ku
             reader.Read();
             Assert.Equal("BTC-hasjdfhasjkfjlajn", new PaymentMethodIdJsonConverter().ReadJson(reader, typeof(PaymentMethodId), null,
                 JsonSerializer.CreateDefault()).ToString());
+        }
+
+        [Fact]
+        public void PaymentMethodIdTryParseEnforcesLengthLimit()
+        {
+            Assert.False(PaymentMethodId.TryParse(null, out _));
+            Assert.False(PaymentMethodId.TryParse("   ", out _));
+            Assert.True(PaymentMethodId.TryParse(new string('A', 95) + "-BTC", out var valid));
+            Assert.Equal(99, valid.ToString().Length);
+            Assert.False(PaymentMethodId.TryParse(new string('A', 96) + "-BTC", out _));
+        }
+
+        [Fact]
+        public void MnemonicJsonConverterRejectsOversizedStrings()
+        {
+            var converter = new MnemonicJsonConverter();
+            using var tooLong = new JsonTextReader(new StringReader($"\"{new string('a', 1025)}\""));
+            tooLong.Read();
+            Assert.Throws<NBitcoin.JsonConverters.JsonObjectException>(() =>
+                converter.ReadJson(tooLong, typeof(Mnemonic), null, false, JsonSerializer.CreateDefault()));
+
+            using var nullReader = new JsonTextReader(new StringReader("null"));
+            nullReader.Read();
+            Assert.Null(converter.ReadJson(nullReader, typeof(Mnemonic), null, false, JsonSerializer.CreateDefault()));
+        }
+
+        [Fact]
+        public void SelectFieldFlattensGroupsAndValidatesOptions()
+        {
+            var stored = new Field
+            {
+                Name = "tier",
+                Label = "Tier",
+                Type = "select",
+                Value = "disabled-by-group",
+                AdditionalData = new Dictionary<string, JToken>
+                {
+                    ["options"] = JArray.FromObject(new[]
+                    {
+                        new { text = "Basic", value = "basic", disabled = false, group = new { name = "Active", disabled = false } },
+                        new { text = "Legacy", value = "disabled-by-group", disabled = false, group = new { name = "Archived", disabled = true } }
+                    })
+                }
+            };
+
+            var selectField = SelectField.FromField(stored);
+            Assert.All(selectField.Options, o => Assert.Null(o.Group));
+            Assert.False(selectField.Options[0].Disabled);
+            Assert.True(selectField.Options[1].Disabled);
+
+            var provider = new HtmlSelectFormProvider();
+            var context = new FormComponentContext(new Abstractions.Form.Form());
+            provider.Validate(context, stored);
+            Assert.NotEmpty(stored.ValidationErrors);
+
+            stored.ValidationErrors.Clear();
+            stored.Value = "basic";
+            provider.Validate(context, stored);
+            Assert.Empty(stored.ValidationErrors);
         }
     }
 }

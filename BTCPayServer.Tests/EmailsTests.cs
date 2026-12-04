@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -88,6 +89,36 @@ public class EmailsTests(ITestOutputHelper helper) : UnitTestBase(helper)
         Assert.True(StoreEmailRuleProcessorSender.IsWithinRecipientLimit(
             recipients[..98], recipients[98..99], recipients[99..100]));
         Assert.False(StoreEmailRuleProcessorSender.IsWithinRecipientLimit(recipients, [], []));
+    }
+
+    [Fact]
+    [Trait("Fast", "Fast")]
+    public void RejectsOversizedRecipientLists()
+    {
+        var vm = new StoreEmailRuleViewModel();
+        Assert.Throws<FormatException>(() =>
+            vm.AsArray(new string('a', StoreEmailRuleProcessorSender.MaxRecipientsLength + 1)));
+
+        var placeholderHeavy = string.Join(",", Enumerable.Range(0, 700).Select(i => $"{{P{i}}}"));
+        Assert.True(placeholderHeavy.Length <= StoreEmailRuleProcessorSender.MaxRecipientsLength);
+        Assert.Throws<FormatException>(() => vm.AsArray(placeholderHeavy));
+
+        Assert.Empty(StoreEmailRuleProcessorSender.ParseEmailAddresses(
+            new JObject(), new string('a', StoreEmailRuleProcessorSender.MaxRecipientsLength + 1)));
+        Assert.Empty(StoreEmailRuleProcessorSender.ParseEmailAddresses(
+            new JObject(), [new string('a', 8001), new string('b', 8000)]));
+
+        var oversizedRendered = string.Join(",",
+            Enumerable.Range(0, 800).Select(i => $"user{i:D4}@example.com"));
+        Assert.True(oversizedRendered.Length > StoreEmailRuleProcessorSender.MaxRecipientsLength);
+        var model = new JObject
+        {
+            ["Invoice"] = new JObject
+            {
+                ["Metadata"] = new JObject { ["recipients"] = oversizedRendered }
+            }
+        };
+        Assert.Empty(StoreEmailRuleProcessorSender.ParseEmailAddresses(model, "{Invoice.Metadata.recipients}"));
     }
 
     [Fact(Timeout = TestUtils.LongRunningTestTimeout)]

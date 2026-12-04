@@ -24,6 +24,7 @@ using BTCPayServer.Hosting;
 using BTCPayServer.JsonConverters;
 using BTCPayServer.Payments;
 using BTCPayServer.Payments.Bitcoin;
+using BTCPayServer.Payments.Lightning;
 using BTCPayServer.Plugins.Wallets.Views.ViewModels;
 using BTCPayServer.Rating;
 using BTCPayServer.Security;
@@ -37,7 +38,9 @@ using BTCPayServer.Services.Wallets;
 using BTCPayServer.Services.Wallets.Import;
 using BTCPayServer.Services.WalletFileParsing;
 using BTCPayServer.Validation;
+using LNURL;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Memory;
@@ -151,6 +154,29 @@ namespace BTCPayServer.Tests
                 transactionInfo, new DefaultHttpContext().Request));
 
             Assert.Equal(expected, model.Link);
+        }
+
+        [Theory]
+        [InlineData("red")]
+        [InlineData("#12345z")]
+        [InlineData("#000000;background:red")]
+        [InlineData("")]
+        public void CreateTransactionTagModelsFallsBackToDeterministicColorForInvalidColors(string invalidColor)
+        {
+            var transactionInfo = new WalletTransactionInfo(new WalletId("store", "BTC"));
+            transactionInfo.LabelColors.Add("attached", invalidColor);
+            transactionInfo.Attachments.Add(new Attachment("attached"));
+            transactionInfo.LabelColors.Add("unattached", invalidColor);
+            transactionInfo.LabelColors.Add("valid", "#112233");
+
+            var models = new LabelService(null!).CreateTransactionTagModels(
+                transactionInfo, new DefaultHttpContext().Request).ToDictionary(m => m.Text);
+
+            Assert.Equal(ColorPalette.Default.DeterministicColor("attached"), models["attached"].Color);
+            Assert.Equal(ColorPalette.Default.TextColor(models["attached"].Color), models["attached"].TextColor);
+            Assert.Equal(ColorPalette.Default.DeterministicColor("unattached"), models["unattached"].Color);
+            Assert.Equal(ColorPalette.Default.TextColor(models["unattached"].Color), models["unattached"].TextColor);
+            Assert.Equal("#112233", models["valid"].Color);
         }
 
         private class RequestInspectingClient : BTCPayServerClient
@@ -2968,6 +2994,70 @@ bc1qfzu57kgu5jthl934f9xrdzzx8mmemx7gn07tf0grnvz504j6kzusu2v0ku
             reader.Read();
             Assert.Equal("BTC-hasjdfhasjkfjlajn", new PaymentMethodIdJsonConverter().ReadJson(reader, typeof(PaymentMethodId), null,
                 JsonSerializer.CreateDefault()).ToString());
+        }
+
+        [Fact]
+        public void LightningRenderDescriptionBoundsLengthAndFormatsPlaceholders()
+        {
+            var metadata = new InvoiceMetadata
+            {
+                OrderId = "ORD-42",
+                ItemDesc = "Coffee"
+            };
+
+            Assert.Equal("Shop - Coffee (ORD-42) {Missing} {Bad[}",
+                LightningLikePaymentHandler.RenderDescription(
+                    "{StoreName} - {ItemDescription} ({OrderId}) {Missing} {Bad[}",
+                    "Shop",
+                    metadata));
+
+            var exactLimit = new string('a', LightningLikePaymentHandler.MaxDescriptionLength);
+            Assert.Equal(exactLimit,
+                LightningLikePaymentHandler.RenderDescription("{StoreName}", exactLimit, metadata));
+
+            Assert.Empty(LightningLikePaymentHandler.RenderDescription(
+                new string('a', LightningLikePaymentHandler.MaxDescriptionLength + 1),
+                "Shop",
+                metadata));
+
+            Assert.Empty(LightningLikePaymentHandler.RenderDescription(
+                "{StoreName}x",
+                exactLimit,
+                metadata));
+        }
+
+        [Fact]
+        public void TextTemplateModelReusesCaseInsensitiveSnapshot()
+        {
+            var source = new JObject
+            {
+                ["StoreName"] = "My Shop",
+                ["Nested"] = new JObject
+                {
+                    ["ItemCode"] = "A 1"
+                }
+            };
+            var model = new TextTemplate.TemplateModel(source);
+
+            Assert.Equal("My Shop / A 1", new TextTemplate("{storename} / {nested.itemcode}").Render(model));
+            Assert.Equal("My%20Shop/A%201", TextTemplate.CreateUrlTemplate("{STORENAME}/{NESTED.ITEMCODE}").Render(model));
+            Assert.Contains("StoreName", source.Properties().Select(p => p.Name));
+        }
+
+        [Fact]
+        public async Task UILNURLAuthControllerRejectsOversizedName()
+        {
+            using var controller = new UILNURLAuthController(null!, null!, null!, null!);
+            var oversizedName = new string('a', 101);
+
+            var createResult = Assert.IsType<BadRequestObjectResult>(await controller.Create(oversizedName));
+            Assert.Contains("100", createResult.Value?.ToString());
+
+            var callbackResult = Assert.IsType<BadRequestObjectResult>(
+                await controller.CreateResponse("user", "00", "00", oversizedName));
+            var status = Assert.IsType<LNUrlStatusResponse>(callbackResult.Value);
+            Assert.Equal("ERROR", status.Status);
+            Assert.Contains("100", status.Reason);
         }
     }
 }

@@ -2,13 +2,12 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 
 namespace BTCPayServer.Rating
 {
     public class ExchangeRates : IEnumerable<ExchangeRate>
     {
-        readonly Dictionary<string, ExchangeRate> _AllRates = new Dictionary<string, ExchangeRate>();
+        readonly Dictionary<(string Exchange, CurrencyPair Pair), ExchangeRate> _AllRates = new();
         public ExchangeRates()
         {
 
@@ -41,7 +40,7 @@ namespace BTCPayServer.Rating
             // 1 DOGE is always 1 DOGE
             if (rate.CurrencyPair.Left == rate.CurrencyPair.Right)
                 return;
-            var key = $"({rate.Exchange}) {rate.CurrencyPair}";
+            var key = (rate.Exchange, rate.CurrencyPair);
             if (_AllRates.TryAdd(key, rate))
             {
                 _Rates.Add(rate);
@@ -68,32 +67,16 @@ namespace BTCPayServer.Rating
 
         public void SetRate(string exchangeName, CurrencyPair currencyPair, BidAsk bidAsk)
         {
-            if (ByExchange.TryGetValue(exchangeName, out var rates))
-            {
-                var rate = rates.FirstOrDefault(r => r.CurrencyPair == currencyPair);
-                if (rate != null)
-                {
-                    rate.BidAsk = bidAsk;
-                }
-                var invPair = currencyPair.Inverse();
-                var invRate = rates.FirstOrDefault(r => r.CurrencyPair == invPair);
-                if (invRate != null)
-                {
-                    invRate.BidAsk = bidAsk?.Inverse();
-                }
-            }
+            if (_AllRates.TryGetValue((exchangeName, currencyPair), out var rate))
+                rate.BidAsk = bidAsk;
+            if (_AllRates.TryGetValue((exchangeName, currencyPair.Inverse()), out var invRate))
+                invRate.BidAsk = bidAsk?.Inverse();
         }
         public BidAsk GetRate(string exchangeName, CurrencyPair currencyPair)
         {
             if (currencyPair.Left == currencyPair.Right)
                 return BidAsk.One;
-            if (ByExchange.TryGetValue(exchangeName, out var rates))
-            {
-                var rate = rates.FirstOrDefault(r => r.CurrencyPair == currencyPair);
-                if (rate != null)
-                    return rate.BidAsk;
-            }
-            return null;
+            return _AllRates.TryGetValue((exchangeName, currencyPair), out var rate) ? rate.BidAsk : null;
         }
     }
     public class BidAsk

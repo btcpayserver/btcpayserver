@@ -82,12 +82,12 @@ namespace BTCPayServer.Services.Rates
             foreach (var i in ctx.Query)
             {
                 var dependentQueries = new List<Task<QueryRateResult>>();
-                foreach (var requiredExchange in i.Value.ExchangeRates)
+                foreach (var exchange in i.Value.ExchangeRates.ByExchange.Keys)
                 {
-                    if (!ctx.FetchingExchanges.TryGetValue(requiredExchange.Exchange, out var fetching))
+                    if (!ctx.FetchingExchanges.TryGetValue(exchange, out var fetching))
                     {
-                        fetching = _rateProviderFactory.QueryRates(requiredExchange.Exchange, ctx.RateContext, ctx.CancellationToken);
-                        ctx.FetchingExchanges.Add(requiredExchange.Exchange, fetching);
+                        fetching = _rateProviderFactory.QueryRates(exchange, ctx.RateContext, ctx.CancellationToken);
+                        ctx.FetchingExchanges.Add(exchange, fetching);
                     }
                     dependentQueries.Add(fetching);
                 }

@@ -725,17 +725,7 @@ namespace BTCPayServer
 
         private void SetLNUrlDescriptionMetadata(Dictionary<string, string> lnUrlMetadata, Data.StoreData store, StoreBlob blob, InvoiceMetadata invoiceMetadata)
         {
-            var template = new TextTemplate(blob.LightningDescriptionTemplate)
-            {
-                NotFoundReplacement = path => $"{{{path}}}",
-                ParsingErrorReplacement = path => $"{{{path}}}"
-            };
-            var invoiceDescription = template.Render(new JObject
-            {
-                ["StoreName"] = store.StoreName,
-                ["ItemDescription"] = invoiceMetadata?.ItemDesc,
-                ["OrderId"] = invoiceMetadata?.OrderId
-            });
+            var invoiceDescription = LightningLikePaymentHandler.RenderDescription(blob.LightningDescriptionTemplate, store.StoreName, invoiceMetadata);
             lnUrlMetadata.Add("text/plain", invoiceDescription);
         }
 

@@ -31,6 +31,7 @@ namespace BTCPayServer.Plugins.Translations
         ApplicationDbContextFactory contextFactory,
         ISettingsAccessor<PoliciesSettings> settingsAccessor,
         IEnumerable<IDefaultTranslationProvider> defaultTranslationProviders,
+        IEnumerable<IPluginTranslationProvider> pluginTranslationProviders,
         IMemoryCache memoryCache)
     {
         public record LoadedTranslations(Translations Translations, Translations Originals, Translations Overrides, string LangName, LanguageMetadata LanguageMetadata);
@@ -143,16 +144,18 @@ namespace BTCPayServer.Plugins.Translations
             translationName = string.IsNullOrEmpty(translationName) ? Translations.DefaultLanguage : translationName;
             var metadata = ResolveMetadata(translationName, await GetTranslations(conn, transaction));
             var defaults = await GetDefaultTranslations();
+            var pluginLayer = await GetPluginTranslations(metadata.Code, defaults);
             var originals = new Translations(
                 await conn.QueryAsync<KeyValuePair<string, string?>>(
                     "SELECT sentence AS key, translation AS value FROM lang_translations WHERE dict_id=@translationName",
-                    new { translationName }, transaction), defaults);
+                    new { translationName }, transaction), pluginLayer);
             var overrides = new Translations(
                 await conn.QueryAsync<KeyValuePair<string, string?>>(
                     "SELECT sentence AS key, translation AS value FROM lang_translation_overrides WHERE dict_id=@translationName",
                     new { translationName }, transaction));
             return new LoadedTranslations(overrides.WithFallback(originals), originals, overrides, translationName, metadata);
         }
+
 
         async Task<Translations> GetDefaultTranslations()
         {
@@ -169,6 +172,46 @@ namespace BTCPayServer.Plugins.Translations
             return new Translations(additionalDefault, defaultDict);
         }
 
+        async Task<Translations> GetPluginTranslations(string? code, Translations defaults)
+        {
+            code = code?.Trim();
+            if (string.IsNullOrWhiteSpace(code) || code.Equals("en", StringComparison.OrdinalIgnoreCase))
+                return defaults;
+
+            var codes = new List<string> { code };
+            var dash = code.IndexOf('-');
+            if (dash > 0)
+                codes.Add(code[..dash]); // "fr-FR" -> "fr"
+
+            var merged = new Dictionary<string, string?>();
+            foreach (var c in codes)
+            {
+                foreach (var provider in pluginTranslationProviders)
+                {
+                    IReadOnlyDictionary<string, string>? translations;
+                    try
+                    {
+                        translations = await provider.GetTranslations(c);
+                    }
+                    catch (Exception e)
+                    {
+                        logger.LogWarning(e, "Plugin translation provider {Provider} failed for {Code}", provider.GetType().Name, c);
+                        continue;
+                    }
+                    if (translations is null)
+                        continue;
+
+                    foreach (var kv in translations)
+                    {
+                        if (string.IsNullOrWhiteSpace(kv.Key) || string.IsNullOrWhiteSpace(kv.Value))
+                            continue;
+                        merged.TryAdd(kv.Key, kv.Value);
+                    }
+                }
+            }
+            return merged.Count == 0 ? defaults : new Translations(merged, defaults);
+        }
+
         public async Task Save(Translation translation, Translations translations, LanguageMetadata? metadata = null)
         {
             await using (var ctx = contextFactory.CreateContext())
@@ -181,7 +224,7 @@ namespace BTCPayServer.Plugins.Translations
                     new { name = translation.TranslationName }, transaction);
                 if (source is not ("Custom" or "File"))
                     throw new InvalidOperationException("Only custom and file-loaded dictionaries can replace original translations.");
-                await SaveTranslations(conn, transaction, translation.TranslationName, translations);
+                await SaveTranslations(conn, transaction, translation.TranslationName, translations, metadata);
                 if (metadata is not null)
                     await UpdateCustomMetadata(conn, transaction, translation.TranslationName, metadata);
                 await transaction.CommitAsync();
@@ -202,7 +245,7 @@ namespace BTCPayServer.Plugins.Translations
                 if ((originals is not null || metadata is not null) && source != "Custom")
                     throw new InvalidOperationException("Only custom dictionaries have editable original translations and metadata.");
                 if (originals is not null)
-                    await SaveTranslations(conn, transaction, translation.TranslationName, originals);
+                    await SaveTranslations(conn, transaction, translation.TranslationName, originals, metadata);
                 if (metadata is not null)
                     await UpdateCustomMetadata(conn, transaction, translation.TranslationName, metadata);
                 var loaded = await GetTranslations(translation.TranslationName, conn, transaction);
@@ -226,16 +269,18 @@ namespace BTCPayServer.Plugins.Translations
                     new { translationName }, transaction) != 0;
                 if (await UpdateMetadata(conn, transaction, translationName, version, metadata) == 0)
                     throw new InvalidOperationException($"Translation '{translationName}' is not a downloaded language pack.");
-                await SaveTranslations(conn, transaction, translationName, translations);
+                await SaveTranslations(conn, transaction, translationName, translations, metadata);
                 await transaction.CommitAsync();
             }
             await RefreshTranslations();
             return created;
         }
 
-        async Task SaveTranslations(DbConnection conn, DbTransaction transaction, string translationName, Translations translations)
+        async Task SaveTranslations(DbConnection conn, DbTransaction transaction, string translationName, Translations translations, LanguageMetadata? metadata = null)
         {
-            await ReplaceTranslations(conn, transaction, translationName, translations, await GetDefaultTranslations(), false);
+            metadata ??= ResolveMetadata(translationName, await GetTranslations(conn, transaction));
+            var fallback = await GetPluginTranslations(metadata.Code, await GetDefaultTranslations());
+            await ReplaceTranslations(conn, transaction, translationName, translations, fallback, false);
         }
 
         static async Task ReplaceTranslations(DbConnection conn, DbTransaction transaction, string translationName, Translations translations, Translations originals, bool overrides)

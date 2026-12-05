@@ -32,4 +32,17 @@ public static partial class Extensions
         services.AddSingleton<IDefaultTranslationProvider, T>(o => o.GetRequiredService<T>());
         return services;
     }
+
+    public static IServiceCollection AddPluginTranslations(this IServiceCollection services, System.Reflection.Assembly assembly)
+    {
+        services.AddSingleton<IPluginTranslationProvider>(new EmbeddedPluginTranslationProvider(assembly));
+        return services;
+    }
+
+    public static IServiceCollection AddPluginTranslationProvider<T>(this IServiceCollection services) where T : class, IPluginTranslationProvider
+    {
+        services.TryAddSingleton<T>();
+        services.AddSingleton<IPluginTranslationProvider, T>(o => o.GetRequiredService<T>());
+        return services;
+    }
 }

@@ -22,6 +22,7 @@ Browse the [BTCPay Server Plugin Directory](https://plugin-builder.btcpayserver.
 
 - [Architecture and lifecycle](architecture-lifecycle.md)
 - [UI extension points and hooks](ui-hooks.md)
+- [Translations](translations.md)
 - [Global search](global-search.md)
 - [Authentication and permissions](permissions.md)
 - [Data and migrations](data-migrations.md)

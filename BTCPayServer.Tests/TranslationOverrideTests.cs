@@ -84,6 +84,7 @@ public partial class LanguageServiceTests
         Assert.Equal("File correction", loaded.Translations["Password"]);
     }
 
+
     [Fact(Timeout = TestTimeout)]
     [Trait("Integration", "Integration")]
     public async Task SavingOriginalsKeepsPluginDefaultsDynamic()
@@ -96,7 +97,7 @@ public partial class LanguageServiceTests
             tester.PayTester.GetService<ILogger<LocalizerService>>(),
             tester.PayTester.GetService<BTCPayServer.Data.ApplicationDbContextFactory>(),
             tester.PayTester.GetService<ISettingsAccessor<PoliciesSettings>>(),
-            [new InMemoryDefaultTranslationProvider(defaults)], cache);
+            [new InMemoryDefaultTranslationProvider(defaults)], [], cache);
         var dictionary = await localizer.CreateTranslation("Custom", "Custom");
         var originals = (await localizer.GetTranslations("Custom")).Originals;
         Assert.Equal("Plugin original", originals["Plugin sentence"]);
@@ -109,6 +110,90 @@ public partial class LanguageServiceTests
         Assert.Equal("Another plugin update", corrected.Originals["Plugin sentence"]);
         Assert.Equal("Local plugin correction", corrected.Translations["Plugin sentence"]);
     }
+
+    class FakePluginTranslations(Dictionary<string, Dictionary<string, string>> byCode) : IPluginTranslationProvider
+    {
+        public Dictionary<string, Dictionary<string, string>> ByCode { get; } = byCode;
+
+        public Task<IReadOnlyDictionary<string, string>?> GetTranslations(string languageCode) =>
+            Task.FromResult<IReadOnlyDictionary<string, string>?>(
+                ByCode.TryGetValue(languageCode, out var v) ? new Dictionary<string, string>(v) : null);
+    }
+
+    [Fact(Timeout = TestTimeout)]
+    [Trait("Integration", "Integration")]
+    public async Task PluginTranslationsSitBetweenDictionaryAndEnglish()
+    {
+        using var tester = CreateServerTester(newDb: true);
+        await tester.StartAsync();
+        var defaults = new[]
+        {
+            KeyValuePair.Create<string, string?>("Buy ticket", "Buy ticket"),
+            KeyValuePair.Create<string, string?>("Save ticket", "Save ticket"),
+            KeyValuePair.Create<string, string?>("Only in fr", "Only in fr"),
+            KeyValuePair.Create<string, string?>("Not translated", "Not translated")
+        };
+        var plugin = new FakePluginTranslations(new()
+        {
+            ["fr-FR"] = new() { ["Buy ticket"] = "Acheter un billet", ["Save ticket"] = "Plugin wording" },
+            ["fr"] = new() { ["Only in fr"] = "Seulement fr", ["Buy ticket"] = "Should lose to fr-FR" }
+        });
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var localizer = new LocalizerService(
+            tester.PayTester.GetService<ILogger<LocalizerService>>(),
+            tester.PayTester.GetService<BTCPayServer.Data.ApplicationDbContextFactory>(),
+            tester.PayTester.GetService<ISettingsAccessor<PoliciesSettings>>(),
+            [new InMemoryDefaultTranslationProvider(defaults)], [plugin], cache);
+
+        var dictionary = await localizer.CreateTranslation("French", "Custom", new LanguageMetadata("fr-FR", false));
+        await localizer.Save(dictionary, Translations.CreateFromJson("""{"Save ticket":"Enregistrer le billet"}"""));
+
+        var t = (await localizer.GetTranslations("French")).Translations;
+        Assert.Equal("Acheter un billet", t["Buy ticket"]);
+        Assert.Equal("Seulement fr", t["Only in fr"]);
+        Assert.Equal("Enregistrer le billet", t["Save ticket"]);
+        Assert.Equal("Not translated", t["Not translated"]);
+
+        // Saving the editor's originals must not copy the plugin's translations into the dictionary
+        await localizer.Save(dictionary, (await localizer.GetTranslations("French")).Originals);
+        plugin.ByCode["fr-FR"]["Buy ticket"] = "Acheter une place"; // the plugin ships an improved translation
+        Assert.Equal("Acheter une place", (await localizer.GetTranslations("French")).Translations["Buy ticket"]);
+        Assert.Equal("Enregistrer le billet", (await localizer.GetTranslations("French")).Translations["Save ticket"]);
+
+        // Overrides win over everything, including plugin translations
+        await localizer.SaveOverrides(dictionary, Translations.CreateFromJson("""{"Buy ticket":"Réserver"}"""));
+        Assert.Equal("Réserver", (await localizer.GetTranslations("French")).Translations["Buy ticket"]);
+
+        // English dictionaries ignore plugin translations
+        await localizer.CreateTranslation("EnglishCopy", "Custom", new LanguageMetadata("en", false));
+        Assert.Equal("Buy ticket", (await localizer.GetTranslations("EnglishCopy")).Translations["Buy ticket"]);
+    }
+
+    class ThrowingPluginTranslations : IPluginTranslationProvider
+    {
+        public Task<IReadOnlyDictionary<string, string>?> GetTranslations(string languageCode) =>
+            throw new InvalidOperationException("Broken plugin");
+    }
+
+    [Fact(Timeout = TestTimeout)]
+    [Trait("Integration", "Integration")]
+    public async Task BrokenPluginTranslationProviderDoesNotBreakTranslations()
+    {
+        using var tester = CreateServerTester(newDb: true);
+        await tester.StartAsync();
+        var defaults = new[] { KeyValuePair.Create<string, string?>("Buy ticket", "Buy ticket") };
+        var working = new FakePluginTranslations(new() { ["fr-FR"] = new() { ["Buy ticket"] = "Acheter un billet" } });
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var localizer = new LocalizerService(
+            tester.PayTester.GetService<ILogger<LocalizerService>>(),
+            tester.PayTester.GetService<BTCPayServer.Data.ApplicationDbContextFactory>(),
+            tester.PayTester.GetService<ISettingsAccessor<PoliciesSettings>>(),
+            [new InMemoryDefaultTranslationProvider(defaults)], [new ThrowingPluginTranslations(), working], cache);
+
+        await localizer.CreateTranslation("French", "Custom", new LanguageMetadata("fr-FR", false));
+        Assert.Equal("Acheter un billet", (await localizer.GetTranslations("French")).Translations["Buy ticket"]);
+    }
+
 
     [Fact(Timeout = TestTimeout)]
     [Trait("Playwright", "Playwright")]

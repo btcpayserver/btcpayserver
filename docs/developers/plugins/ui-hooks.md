@@ -39,6 +39,8 @@ your plugin supports.
 
 Embed static plugin resources through the plugin project and reference them with `~/Resources/...` plus `asp-append-version="true"`. Follow the [plugin template](https://github.com/btcpayserver/btcpayserver-plugin-template) project settings for the current resource layout.
 
+For user-facing text, see [Plugin translations](translations.md).
+
 ## Action hooks
 
 An `IPluginHookAction` observes or performs work at a named hook and does not replace the value:

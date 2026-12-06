@@ -63,6 +63,28 @@ Keep environment-specific service wiring in deployment tooling. Avoid placing
 Docker Compose procedures or generated-container details in application
 documentation.
 
+### Disable Account and Administration UI
+
+Set `disableui=true` in the configuration file, `BTCPAY_DISABLEUI=true` in the
+environment, or pass `--disableui` to keep APIs and storefront payment flows
+available without account, store, or server administration UI. The default is
+`false`; restart BTCPay Server after changing it.
+
+Disabled routes return an empty 404, including for administrators. Login,
+registration, invitations, email confirmation, password recovery, and interactive
+API documentation are unavailable. Provision accounts and API credentials through
+the APIs or before enabling the mode. For browser-based recovery, restart with
+the mode disabled.
+
+Public UI remains available unless explicitly classified as disableable UI;
+authorization-protected UI is unavailable. Storefront language settings do not
+control this classification.
+
+Payment processing and other background services continue running. Shared assets
+and uploads remain accessible. Installed plugin MVC controllers follow the same
+policy, but custom plugin middleware and non-MVC endpoints remain the plugin
+author's responsibility; this mode is not a plugin sandbox.
+
 ### Allow Private Outbound Destinations
 
 BTCPay Server protects outbound HTTP requests and store SMTP connections against

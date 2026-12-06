@@ -25,7 +25,6 @@ public class GreenfieldPluginTests(ITestOutputHelper helper) : UnitTestBase(help
     public async Task PluginApiPermissionsValidationAndRestartLifecycle()
     {
         using var tester = CreateServerTester(newDb: true);
-        tester.PayTester.PluginDir = Path.Combine(TestUtils.TestDirectory, tester.Scope, "pay", "plugins");
         Directory.CreateDirectory(tester.PayTester.PluginDir);
         await tester.StartAsync();
         var admin = tester.NewAccount();

@@ -19,6 +19,7 @@ using BTCPayServer.Client.Models;
 using BTCPayServer.Configuration;
 using BTCPayServer.Controllers;
 using BTCPayServer.Controllers.GreenField;
+using BTCPayServer.Controllers.Greenfield;
 using BTCPayServer.Data;
 using BTCPayServer.Events;
 using BTCPayServer.Fido2;
@@ -138,7 +139,7 @@ namespace BTCPayServer.Tests
             var acc = tester.NewAccount();
 
             var sresp = Assert
-                .IsType<JsonResult>(await tester.PayTester.GetController<UIHomeController>(acc.UserId, acc.StoreId)
+                .IsType<JsonResult>(await tester.PayTester.GetController<GreenfieldMiscController>(acc.UserId, acc.StoreId)
                     .Swagger(tester.PayTester.GetService<IEnumerable<ISwaggerProvider>>())).Value.ToJson();
             JObject swagger = JObject.Parse(sresp);
             var schema = JSchema.Parse(File.ReadAllText(TestUtils.GetTestDataFullPath("OpenAPI-Specification-schema.json")));
@@ -173,7 +174,7 @@ namespace BTCPayServer.Tests
             TestLogs.LogInformation(description);
 
             var sresp = Assert
-                .IsType<JsonResult>(await tester.PayTester.GetController<UIHomeController>(acc.UserId, acc.StoreId)
+                .IsType<JsonResult>(await tester.PayTester.GetController<GreenfieldMiscController>(acc.UserId, acc.StoreId)
                     .Swagger(tester.PayTester.GetService<IEnumerable<ISwaggerProvider>>())).Value.ToJson();
 
             JObject json = JObject.Parse(sresp);

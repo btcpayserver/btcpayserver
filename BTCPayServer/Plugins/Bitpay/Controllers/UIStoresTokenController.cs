@@ -6,6 +6,7 @@ using BTCPayServer.Abstractions.Constants;
 using BTCPayServer.Abstractions.Models;
 using BTCPayServer.Controllers;
 using BTCPayServer.Data;
+using BTCPayServer.Filters;
 using BTCPayServer.Models;
 using BTCPayServer.Plugins.Bitpay.Security;
 using BTCPayServer.Plugins.Bitpay.Views;
@@ -22,6 +23,7 @@ using NBitcoin.DataEncoders;
 namespace BTCPayServer.Plugins.Bitpay.Controllers;
 
 [Route("stores")]
+[DisableableUI]
 [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie)]
 [Authorize(Policy = BitpayPolicies.CanManageLegacyAccessTokens, AuthenticationSchemes = AuthenticationSchemes.Cookie)]
 [Area(BitpayPlugin.Area)]

@@ -41,6 +41,35 @@ Embed static plugin resources through the plugin project and reference them with
 
 For user-facing text, see [Plugin translations](translations.md).
 
+## Storefronts with UI disabled
+
+With `--disableui`, authorization-protected actions in UI controllers return an
+empty 404, even when they return JSON rather than HTML. Names beginning with `UI`
+are classified as UI; otherwise, names beginning with `Greenfield` are classified
+as API. Other controllers are UI if they derive from MVC `Controller`.
+Names are compared case-insensitively.
+
+Anonymous actions remain available without a special marker. This includes actions
+without authorization requirements and actions with an `AllowAnonymous` override.
+Do not add `AllowAnonymous` merely to retain an endpoint: it changes authorization
+even when UI is enabled.
+
+Apply `[DisableableUI]` from `BTCPayServer.Filters` to anonymous browser or
+management entry points that must disappear in this mode, including actions that
+manually challenge users. On a controller, it disables **all** its UI actions,
+including future ones, regardless of anonymous overrides. Use action-level markers
+on mixed public/management controllers.
+
+`[Storefront]` from `BTCPayServer.Filters` only selects the store's
+language when route values identify a store; it does not control availability.
+Existing authorization and antiforgery checks still apply to retained endpoints.
+Razor Pages and the built-in Blazor hub are not mapped in this mode.
+Custom middleware and non-MVC endpoints are the plugin author's responsibility.
+
+`StorefrontRouteAttribute` was renamed to `StorefrontAttribute` without a
+compatibility alias, and now lives in `BTCPayServer.Filters`. Update references
+and rebuild plugins using the old type.
+
 ## Action hooks
 
 An `IPluginHookAction` observes or performs work at a named hook and does not replace the value:

@@ -1,12 +1,14 @@
 using System;
 using System.Linq;
 using BTCPayServer.Models;
+using BTCPayServer.Filters;
 using BTCPayServer.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BTCPayServer.Controllers
 {
     [IgnoreAntiforgeryToken]
+    [DisableableUI]
     public class UIErrorController : Controller
     {
         public const string ErrorDetailsKey = "ERROR_DETAILS";

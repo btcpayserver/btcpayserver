@@ -39,6 +39,7 @@ using NicolasDorier.RateLimits;
 namespace BTCPayServer.Controllers
 {
     [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie)]
+    [DisableableUI]
     public class UIAccountController(
         UserLoginCodeService userLoginCodeService,
         UserManager<ApplicationUser> userManager,

@@ -61,6 +61,7 @@ namespace BTCPayServer.Tests
             this.LoggerProvider = loggerProvider;
             this.TestLogs = testLogs;
             this._Directory = scope ?? throw new ArgumentNullException(nameof(scope));
+            PluginDir = Path.GetFullPath(Path.Combine(_Directory, "Plugins"));
             _lifetimeToken = cancellationToken;
             _cancellationRegistration = cancellationToken.Register(static state =>
                 _ = ((BTCPayServerTester)state).DisposeCoreAsync(true), this);
@@ -120,6 +121,7 @@ namespace BTCPayServer.Tests
         public bool UseLightning { get; set; }
         public bool CheatMode { get; set; } = true;
         public bool DisableRegistration { get; set; } = false;
+        public bool DisableUI { get; set; }
         public bool DisableSSRFProtection { get; set; }
         public string SSRFExceptions { get; set; }
         public string PluginDir { get; set; }
@@ -182,6 +184,7 @@ namespace BTCPayServer.Tests
             config.AppendLine($"socksendpoint={SocksEndpoint}");
             config.AppendLine($"debuglog=debug.log");
             config.AppendLine($"nocsp={NoCSP.ToString().ToLowerInvariant()}");
+            config.AppendLine($"disableui={DisableUI.ToString().ToLowerInvariant()}");
             config.AppendLine($"disablessrfprotection={DisableSSRFProtection.ToString().ToLowerInvariant()}");
             if (!string.IsNullOrEmpty(SSRFExceptions))
                 config.AppendLine($"ssrfexceptions={SSRFExceptions}");

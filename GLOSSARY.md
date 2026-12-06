@@ -26,6 +26,10 @@ The person or organization operating a store to receive payments.
 **Customer**:
 A person or organization buying from, donating to, or otherwise paying a store.
 
+**Storefront**:
+The customer- or recipient-facing experience for interacting with a store's
+payment flows, distinct from account, store, and server administration.
+
 **Wallet**:
 A store's source of receiving addresses and transaction history.
 A wallet's transactions are not necessarily associated with invoices.

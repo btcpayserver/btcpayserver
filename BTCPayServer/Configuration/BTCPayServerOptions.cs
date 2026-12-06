@@ -36,6 +36,8 @@ namespace BTCPayServer.Configuration
             private set;
         }
 
+        public bool DisableUI { get; set; }
+
         public static string GetDebugLog(IConfiguration configuration)
         {
             var logfile = configuration.GetValue<string>("debuglog", null);
@@ -110,6 +112,7 @@ namespace BTCPayServer.Configuration
             }
 
             DisableRegistration = conf.GetOrDefault<bool>("disable-registration", true);
+            DisableUI = conf.GetOrDefault("disableui", false);
             DisableSSRFProtection = conf.GetOrDefault<bool>("disablessrfprotection", false);
             try
             {

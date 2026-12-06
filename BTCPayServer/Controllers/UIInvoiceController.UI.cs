@@ -20,7 +20,6 @@ using BTCPayServer.Models.PaymentRequestViewModels;
 using BTCPayServer.Payments;
 using BTCPayServer.Payments.Lightning;
 using BTCPayServer.Payouts;
-using BTCPayServer.Plugins.Translations;
 using BTCPayServer.Plugins.Wallets;
 using BTCPayServer.Plugins.Webhooks.Views;
 using BTCPayServer.Rating;
@@ -197,7 +196,7 @@ namespace BTCPayServer.Controllers
         }
 
         [XFrameOptions(null)]
-        [StorefrontRoute]
+        [Storefront]
         [HttpGet("i/{invoiceId}/receipt")]
         public async Task<IActionResult> InvoiceReceipt(string invoiceId, [FromQuery] bool print = false)
         {
@@ -770,7 +769,7 @@ namespace BTCPayServer.Controllers
         [AcceptMediaTypeConstraint("application/bitcoin-paymentrequest", false)]
         [XFrameOptions(null)]
         [ReferrerPolicy("origin")]
-        [StorefrontRoute]
+        [Storefront]
         public async Task<IActionResult> Checkout(string invoiceId, string? paymentMethodId = null,
             [FromQuery] string? view = null)
         {

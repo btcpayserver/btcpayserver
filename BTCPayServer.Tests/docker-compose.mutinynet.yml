@@ -40,7 +40,7 @@ services:
       - merchant_lnd
 
   nbxplorer:
-    image: nicolasdorier/nbxplorer:2.6.20
+    image: nicolasdorier/nbxplorer:2.6.24
     restart: unless-stopped
     ports:
       - "127.0.0.1:32838:32838"

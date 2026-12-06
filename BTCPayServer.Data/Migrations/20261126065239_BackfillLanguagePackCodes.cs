@@ -66,5 +66,64 @@ public class BackfillLanguagePackCodes : Migration
               AND dictionary.source = 'LanguagePack'
               AND NULLIF(btrim(dictionary.metadata->>'code'), '') IS NULL;
             """);
+
+        // Map the former bundled checkout locales to dictionary names, even when
+        // the corresponding language pack has not been installed yet.
+        migrationBuilder.Sql("""
+            UPDATE "Stores" AS store
+            SET "StoreBlob" = jsonb_set(store."StoreBlob", '{storefrontLanguage}', to_jsonb(pack.name))
+            FROM (VALUES
+                ('am-ET', 'Amharic'),
+                ('ar', 'Arabic'),
+                ('az', 'Azerbaijani'),
+                ('bg-BG', 'Bulgarian'),
+                ('bs-BA', 'Bosnian'),
+                ('ca-ES', 'Catalan'),
+                ('cs-CZ', 'Czech'),
+                ('da-DK', 'Danish'),
+                ('de-DE', 'German'),
+                ('el-GR', 'Greek'),
+                ('en', 'English'),
+                ('es-ES', 'Spanish'),
+                ('fa', 'Persian'),
+                ('fi-FI', 'Finnish'),
+                ('fr-FR', 'French'),
+                ('he', 'Hebrew'),
+                ('hi', 'Hindi'),
+                ('hr-HR', 'Croatian'),
+                ('hu-HU', 'Hungarian'),
+                ('hy', 'Armenian'),
+                ('id', 'Indonesian'),
+                ('is-IS', 'Icelandic'),
+                ('it-IT', 'Italian'),
+                ('ja-JP', 'Japanese'),
+                ('ka', 'Georgian'),
+                ('kk-KZ', 'Kazakh'),
+                ('ko', 'Korean'),
+                ('lv', 'Latvian'),
+                ('nl-NL', 'Dutch'),
+                ('no', 'Norwegian'),
+                ('np-NP', 'Nepali'),
+                ('pl', 'Polish'),
+                ('pt-BR', 'Portuguese (Brazil)'),
+                ('pt-PT', 'Portuguese (Portugal)'),
+                ('ro', 'Romanian'),
+                ('ru-RU', 'Russian'),
+                ('sk-SK', 'Slovak'),
+                ('sl-SI', 'Slovenian'),
+                ('sr', 'Serbian'),
+                ('sv', 'Swedish'),
+                ('th-TH', 'Thai'),
+                ('tr', 'Turkish'),
+                ('uk-UA', 'Ukrainian'),
+                ('vi-VN', 'Vietnamese'),
+                ('zh-SG', 'Chinese (Simplified)'),
+                ('zh-SP', 'Chinese (Simplified)'),
+                ('zh-TW', 'Chinese (Traditional)'),
+                ('zu', 'Zulu')
+            ) AS pack(code, name)
+            WHERE lower(store."StoreBlob"->>'defaultLang') = lower(pack.code)
+              AND NULLIF(store."StoreBlob"->>'storefrontLanguage', '') IS NULL;
+            """);
     }
 }

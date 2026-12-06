@@ -18,7 +18,6 @@ using BTCPayServer.Forms.Models;
 using BTCPayServer.Models;
 using BTCPayServer.Models.PaymentRequestViewModels;
 using BTCPayServer.PaymentRequest;
-using BTCPayServer.Plugins.Translations;
 using BTCPayServer.Plugins.Wallets;
 using BTCPayServer.Plugins.Wallets.Views.ViewModels;
 using BTCPayServer.Services;
@@ -331,7 +330,7 @@ namespace BTCPayServer.Controllers
 
         [HttpGet("{payReqId}")]
         [AllowAnonymous]
-        [StorefrontRoute]
+        [Storefront]
         public async Task<IActionResult> ViewPaymentRequest(string payReqId)
         {
             var vm = await _PaymentRequestService.GetPaymentRequest(payReqId, GetUserId());
@@ -358,7 +357,7 @@ namespace BTCPayServer.Controllers
         [HttpGet("{payReqId}/form")]
         [HttpPost("{payReqId}/form")]
         [AllowAnonymous]
-        [StorefrontRoute]
+        [Storefront]
         [XFrameOptions(XFrameOptionsAttribute.XFrameOptions.Unset)]
         public async Task<IActionResult> ViewPaymentRequestForm(string payReqId, FormViewModel viewModel)
         {
@@ -411,7 +410,7 @@ namespace BTCPayServer.Controllers
 
         [HttpGet("{payReqId}/pay")]
         [AllowAnonymous]
-        [StorefrontRoute]
+        [Storefront]
         public async Task<IActionResult> PayPaymentRequest(string payReqId, bool redirectToInvoice = true,
             decimal? amount = null, CancellationToken cancellationToken = default)
         {
@@ -501,7 +500,7 @@ namespace BTCPayServer.Controllers
 
         [HttpGet("{payReqId}/cancel")]
         [AllowAnonymous]
-        [StorefrontRoute]
+        [Storefront]
         public async Task<IActionResult> CancelUnpaidPendingInvoice(string payReqId, bool redirect = true)
         {
             var result = await _PaymentRequestService.GetPaymentRequest(payReqId, GetUserId());

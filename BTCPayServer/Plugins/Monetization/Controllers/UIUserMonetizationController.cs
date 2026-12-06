@@ -5,6 +5,7 @@ using BTCPayServer.Abstractions.Extensions;
 using BTCPayServer.Client;
 using BTCPayServer.Controllers;
 using BTCPayServer.Data;
+using BTCPayServer.Filters;
 using BTCPayServer.Data.Subscriptions;
 using BTCPayServer.Plugins.Subscriptions;
 using BTCPayServer.Services;
@@ -18,6 +19,7 @@ using NicolasDorier.RateLimits;
 namespace BTCPayServer.Plugins.Monetization.Controllers;
 
 [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie, Policy = Policies.CanViewProfile)]
+[DisableableUI]
 [Area(MonetizationPlugin.Area)]
 public class UIUserMonetizationController(
     ApplicationDbContext ctx,

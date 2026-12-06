@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using BTCPayServer.Data;
+using BTCPayServer.Filters;
 using BTCPayServer.Abstractions.Models;
 using BTCPayServer.Plugins.Translations;
 using BTCPayServer.Security;
@@ -1045,7 +1046,7 @@ namespace BTCPayServer.Tests
             var client = await user.CreateClient();
             var app = await client.CreatePointOfSaleApp(user.StoreId, new PointOfSaleAppRequest { AppName = "Lang test" });
 
-            var filter = (IAsyncActionFilter)new StorefrontRouteAttribute().CreateInstance(tester.PayTester.ServiceProvider);
+            var filter = (IAsyncActionFilter)new StorefrontAttribute().CreateInstance(tester.PayTester.ServiceProvider);
             async Task<string> RenderPage(bool withAttribute)
             {
                 return await Task.Run(async () =>

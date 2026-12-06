@@ -1,5 +1,6 @@
 @using BTCPayServer.Client
 @inject BTCPayServer.Security.ContentSecurityPolicies Csp
+@inject BTCPayServer.Configuration.BTCPayServerOptions Options
 @model BTCPayServer.Plugins.PointOfSale.Models.ViewPointOfSaleViewModel
 @{
     Layout = "/Plugins/PointOfSale/Views/Public/_Layout.cshtml";
@@ -25,9 +26,12 @@
                         <vc:icon symbol="pos-cart" />
                         <span id="CartBadge" class="badge rounded-pill bg-danger p-1 ms-1" v-text="cartCount" v-if="cartCount !== 0"></span>
                     </button>
-                    <button type="button" class="btn btn-link p-1" data-bs-toggle="modal" data-bs-target="#RecentTransactions" id="RecentTransactionsToggle" permission="@Policies.CanViewInvoices">
-                        <vc:icon symbol="nav-invoice"/>
-                    </button>
+                    @if (!Options.DisableUI)
+                    {
+                        <button type="button" class="btn btn-link p-1" data-bs-toggle="modal" data-bs-target="#RecentTransactions" id="RecentTransactionsToggle" permission="@Policies.CanViewInvoices">
+                            <vc:icon symbol="nav-invoice"/>
+                        </button>
+                    }
                 </div>
                 @if (Model.ShowSearch)
                 {
@@ -235,5 +239,8 @@
             </div>
         </div>
     </aside>
-    <partial name="/Plugins/PointOfSale/Views/Public/RecentTransactions.cshtml" model="Model"/>
+    @if (!Options.DisableUI)
+    {
+        <partial name="/Plugins/PointOfSale/Views/Public/RecentTransactions.cshtml" model="Model"/>
+    }
 </div>

@@ -9,11 +9,11 @@ using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Controllers.Greenfield;
 using BTCPayServer.Data;
+using BTCPayServer.Filters;
 using BTCPayServer.HostedServices;
 using BTCPayServer.Models;
 using BTCPayServer.Payments;
 using BTCPayServer.Payouts;
-using BTCPayServer.Plugins.Translations;
 using BTCPayServer.Plugins.Wallets.Views.ViewModels;
 using BTCPayServer.Services;
 using BTCPayServer.Services.Rates;
@@ -41,7 +41,7 @@ namespace BTCPayServer.Controllers
         public IStringLocalizer StringLocalizer { get; } = stringLocalizer;
 
         [AllowAnonymous]
-        [StorefrontRoute]
+        [Storefront]
         [HttpGet("pull-payments/{pullPaymentId}")]
         public async Task<IActionResult> ViewPullPayment(string pullPaymentId)
         {
@@ -169,7 +169,7 @@ namespace BTCPayServer.Controllers
         }
 
         [AllowAnonymous]
-        [StorefrontRoute]
+        [Storefront]
         [HttpPost("pull-payments/{pullPaymentId}")]
         public async Task<IActionResult> ClaimPullPayment(string pullPaymentId, ViewPullPaymentModel vm, CancellationToken cancellationToken)
         {

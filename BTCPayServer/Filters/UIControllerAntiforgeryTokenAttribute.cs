@@ -48,21 +48,9 @@ public class UIControllerAntiforgeryTokenAttribute :
 
     private bool ShouldValidate(AuthorizationFilterContext context)
     {
-        var isUI = IsUI(context);
-        if (isUI is false)
+        if (context.ActionDescriptor is ControllerActionDescriptor action && !action.IsUI())
             return false;
         var method = context.HttpContext.Request.Method;
         return !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsTrace(method) && !HttpMethods.IsOptions(method);
-    }
-
-    private bool? IsUI(AuthorizationFilterContext context)
-    {
-        if (context.ActionDescriptor is not ControllerActionDescriptor controllerActionDescriptor)
-            return null;
-        if (controllerActionDescriptor.ControllerName.StartsWith("UI", StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (controllerActionDescriptor.ControllerName.StartsWith("Greenfield", StringComparison.OrdinalIgnoreCase))
-            return false;
-        return typeof(Controller).IsAssignableFrom(controllerActionDescriptor.ControllerTypeInfo);
     }
 }

@@ -6,6 +6,7 @@ using BTCPayServer.Abstractions.Contracts;
 using BTCPayServer.Client;
 using BTCPayServer.Configuration;
 using BTCPayServer.Data;
+using BTCPayServer.Filters;
 using BTCPayServer.Models.StoreViewModels;
 using BTCPayServer.Plugins.Emails.Services;
 using BTCPayServer.Plugins.Monetization;
@@ -31,6 +32,7 @@ using StoreData = BTCPayServer.Data.StoreData;
 namespace BTCPayServer.Controllers;
 
 [Route("stores")]
+[DisableableUI]
 [Authorize(Policy = Policies.CanViewStoreSettings, AuthenticationSchemes = AuthenticationSchemes.Cookie)]
 public partial class UIStoresController : Controller
 {

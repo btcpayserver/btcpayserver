@@ -1,15 +1,10 @@
-using System;
 using System.Threading.Tasks;
 using BTCPayServer.Data;
 using BTCPayServer.Security;
 using BTCPayServer.Services.Stores;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace BTCPayServer.Plugins.Translations;
-
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
-public class StorefrontRouteAttribute() : TypeFilterAttribute(typeof(StoreLanguageFilter));
 
 internal class StoreLanguageFilter(TranslationsAccessor translationsAccessor, StoreRepository storeRepository,
     RouteStoreResolver routeStoreResolver) : IAsyncActionFilter

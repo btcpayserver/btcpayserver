@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Data;
+using BTCPayServer.Filters;
 using BTCPayServer.Models;
 using BTCPayServer.Plugins.Monetization;
 using BTCPayServer.Plugins.Translations;
@@ -19,7 +20,7 @@ namespace BTCPayServer.Plugins.Subscriptions.Controllers;
 
 
 [AllowAnonymous]
-[StorefrontRoute]
+[Storefront]
 [Area(SubscriptionsPlugin.Area)]
 [Route("plan-checkout/{planCheckoutId}")]
 public class UIPlanCheckoutController(

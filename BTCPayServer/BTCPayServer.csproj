@@ -36,7 +36,7 @@
     </PackageReference>
     <PackageReference Include="NBitcoin" Version="10.0.24" />
     <PackageReference Include="BTCPayServer.Hwi" Version="2.0.6" />
-    <PackageReference Include="BTCPayServer.Lightning.All" Version="1.8.7" />
+    <PackageReference Include="BTCPayServer.Lightning.All" Version="1.8.8" />
     <PackageReference Include="CsvHelper" Version="34.1.0" />
     <PackageReference Include="Fido2" Version="4.3.3" />
     <PackageReference Include="Fido2.AspNet" Version="4.3.3" />

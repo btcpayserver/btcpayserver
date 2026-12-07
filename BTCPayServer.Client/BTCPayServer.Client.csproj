@@ -30,7 +30,7 @@
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.404" PrivateAssets="All" />
   </ItemGroup>
     <ItemGroup>
-      <PackageReference Include="BTCPayServer.Lightning.Common" Version="1.8.2" />
+      <PackageReference Include="BTCPayServer.Lightning.Common" Version="1.8.3" />
       <PackageReference Include="NBitcoin" Version="10.0.24" />
       <PackageReference Include="Newtonsoft.Json" Version="14.0.1-beta2" />
     </ItemGroup>

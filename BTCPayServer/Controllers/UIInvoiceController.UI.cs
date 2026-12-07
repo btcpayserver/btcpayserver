@@ -1076,12 +1076,9 @@ namespace BTCPayServer.Controllers
                 leases.Add(_EventAggregator.SubscribeAsync<Events.InvoiceDataChangedEvent>(async o => await NotifySocket(webSocket, o.InvoiceId, invoiceId)));
                 leases.Add(_EventAggregator.SubscribeAsync<Events.InvoiceNewPaymentDetailsEvent>(async o => await NotifySocket(webSocket, o.InvoiceId, invoiceId)));
                 leases.Add(_EventAggregator.SubscribeAsync<Events.InvoiceEvent>(async o => await NotifySocket(webSocket, o.Invoice.Id, invoiceId)));
-                while (true)
-                {
-                    var message = await webSocket.ReceiveAndPingAsync(DummyBuffer, cancellationToken);
-                    if (message.MessageType == WebSocketMessageType.Close)
-                        break;
-                }
+                var message = await webSocket.ReceiveAndPingAsync(DummyBuffer, cancellationToken);
+                if (message.MessageType != WebSocketMessageType.Close)
+                    webSocket.Abort();
             }
             catch (WebSocketException) { }
             finally

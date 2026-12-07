@@ -32,6 +32,40 @@ public class APIKeyPathPolicyTests
     }
 
     [Theory]
+    [InlineData("post")]
+    [InlineData("PoSt")]
+    [InlineData("put")]
+    [InlineData("pAtCh")]
+    [InlineData("delete")]
+    [InlineData("")]
+    [InlineData(null)]
+    [InlineData("POST ")]
+    [InlineData("PÖST")]
+    public void NonUppercaseMethodsFailClosed(string method)
+    {
+        foreach (var fallback in new[] { "DEFAULT ALLOW", "ALLOW * /**\nDEFAULT DENY" })
+        {
+            Assert.True(APIKeyPathPolicy.TryParse($"DENY POST,PUT,PATCH,DELETE /api/v1/**\n{fallback}", out var policy, out _));
+            Assert.False(policy.Allows(method, "/api/v1/invoices"));
+            Assert.False(policy.Allows(method, "/other"));
+        }
+    }
+
+    [Theory]
+    [InlineData("POST", false)]
+    [InlineData("post", false)]
+    [InlineData("PoSt", false)]
+    [InlineData("GET", true)]
+    public void RequestMethodsCannotBypassMethodSpecificDeny(string method, bool allowed)
+    {
+        Assert.True(APIKeyPathPolicy.TryParse("DENY POST /api/v1/**\nDEFAULT ALLOW", out var policy, out _));
+        var context = new DefaultHttpContext();
+        context.Request.Method = method;
+        context.Request.Path = "/api/v1/invoices";
+        Assert.Equal(allowed, policy.Allows(context.Request));
+    }
+
+    [Theory]
     [InlineData("ALLOW GET /invoices", 1)]
     [InlineData("DEFAULT YES", 1)]
     [InlineData("DEFAULT DENY\nALLOW GET /invoices", 2)]

@@ -94,12 +94,13 @@ public sealed class APIKeyPathPolicy
 
     public bool Allows(string method, string path)
     {
-        if (HasAmbiguousPath(path))
+        // Routing accepts mixed-case verbs; reject anything outside the policy's method grammar.
+        if (string.IsNullOrEmpty(method) || method.Any(c => c is < 'A' or > 'Z') || HasAmbiguousPath(path))
             return false;
         var segments = GetSegments(path);
         foreach (var rule in _rules)
         {
-            if (rule.Methods[0] != "*" && !rule.Methods.Contains(method, StringComparer.Ordinal))
+            if (rule.Methods[0] != "*" && !rule.Methods.Contains(method, StringComparer.OrdinalIgnoreCase))
                 continue;
             if (rule.Recursive ? segments.Length < rule.Segments.Length : segments.Length != rule.Segments.Length)
                 continue;

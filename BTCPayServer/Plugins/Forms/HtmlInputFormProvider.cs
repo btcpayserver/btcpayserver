@@ -1,3 +1,4 @@
+using System;
 using System.ComponentModel.DataAnnotations;
 using BTCPayServer.Abstractions.Form;
 using BTCPayServer.Validation;
@@ -28,6 +29,15 @@ public class HtmlInputFormProvider : FormComponentProviderBase
     public override string View => "Forms/InputElement";
 
     public override void Validate(FormComponentContext context, Field field)
+    {
+        // Dispatch through the legacy overload so existing plugin overrides still run.
+#pragma warning disable CS0618
+        Validate(context.Form, field);
+#pragma warning restore CS0618
+    }
+
+    [Obsolete("Override Validate(FormComponentContext, Field) instead.")]
+    public virtual void Validate(Form form, Field field)
     {
         if (field.Required)
         {

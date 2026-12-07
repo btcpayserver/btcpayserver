@@ -1,3 +1,4 @@
+using System;
 using System.ComponentModel.DataAnnotations;
 using BTCPayServer.Abstractions.Form;
 using Newtonsoft.Json.Linq;
@@ -23,6 +24,9 @@ public abstract class FormComponentProviderBase : IFormComponentProvider
     {
         return field.Value;
     }
+
+    [Obsolete("Use GetValue(FormComponentContext, Field) instead.")]
+    public virtual string GetValue(Form form, Field field) => GetValue(new FormComponentContext(form), field);
 
     public void SetValue(FormComponentContext context, Field field, JToken value)
     {

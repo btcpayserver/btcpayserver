@@ -26,6 +26,14 @@ namespace BTCPayServer.Payments.Lightning
 #pragma warning restore CS0618 // Type or member is obsolete
         }
 
+        [Obsolete("Set ConnectionString and clear InternalNodeRef instead.")]
+        public void SetLightningUrl(ILightningClient client)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            ConnectionString = client.ToString();
+            InternalNodeRef = null;
+        }
+
         public string GetDisplayableConnectionString()
         {
 #pragma warning disable CS0618 // Type or member is obsolete

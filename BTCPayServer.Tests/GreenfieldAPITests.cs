@@ -1488,6 +1488,29 @@ namespace BTCPayServer.Tests
             await user1Client.CreateUser(
                 new CreateApplicationUserRequest() { Email = "test8@gmail.com", Password = "afewfoiewiou" });
 
+            var zeroPermissionClient = await user1Acc.CreateClient(Array.Empty<string>());
+            foreach (var requiresConfirmedEmail in new[] { false, true })
+            {
+                await settings.UpdateSetting(new PoliciesSettings { LockSubscription = false, RequiresConfirmedEmail = requiresConfirmedEmail });
+                foreach (var sendInvitationEmail in new[] { false, true })
+                {
+                    foreach (var client in new[] { adminClient, zeroPermissionClient })
+                    {
+                        var invited = await client.CreateUser(new CreateApplicationUserRequest
+                        {
+                            Email = $"{Guid.NewGuid():N}@example.com",
+                            SendInvitationEmail = sendInvitationEmail
+                        });
+                        Assert.Equal(requiresConfirmedEmail, invited.RequiresEmailConfirmation);
+                        Assert.False(invited.EmailConfirmed);
+                        if (client == adminClient || !requiresConfirmedEmail)
+                            Assert.NotNull(invited.InvitationUrl);
+                        else
+                            Assert.Null(invited.InvitationUrl);
+                    }
+                }
+            }
+
             // But not an admin
             await AssertHttpError(403,
                 async () => await user1Client.CreateUser(new CreateApplicationUserRequest()

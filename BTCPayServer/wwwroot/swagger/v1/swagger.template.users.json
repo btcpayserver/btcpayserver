@@ -543,7 +543,7 @@
                     },
                     "invitationUrl": {
                         "type": "string",
-                        "description": "The pending invitation URL of the user",
+                        "description": "The pending invitation URL of the user. Not provided to non-admin callers creating a user when email confirmation is required.",
                         "nullable": true
                     },
                     "emailConfirmed": {

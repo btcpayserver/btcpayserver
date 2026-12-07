@@ -190,6 +190,7 @@ public class StoreInvitationTests(ITestOutputHelper testOutputHelper) : UnitTest
         await Expect(secondRow.Locator(".store-users__status")).ToContainTextAsync("Active");
 
         // A new account keeps the server invitation flow and receives store access after signup.
+        await s.Server.PayTester.GetService<SettingsRepository>().UpdateSetting(new PoliciesSettings { RequiresConfirmedEmail = true });
         await s.GoToStore(storeId, StoreNavPages.Users);
         await s.Page.FillAsync("#Email", $"{Guid.NewGuid().ToString()[..12]}@example.com");
         await s.Page.ClickAsync("#AddUser");
@@ -199,9 +200,12 @@ public class StoreInvitationTests(ITestOutputHelper testOutputHelper) : UnitTest
         Assert.DoesNotContain("/invitation/", accountInvitationUrl);
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
     [Trait("Playwright", "Playwright")]
-    public async Task NonAdminStoreOwnerCanCreateAndAddNewUser()
+    public async Task NonAdminStoreOwnerCanCreateAndAddNewUser(bool requiresConfirmedEmail, bool emailConfigured)
     {
         await using var s = CreatePlaywrightTester();
         await s.StartAsync();
@@ -215,18 +219,33 @@ public class StoreInvitationTests(ITestOutputHelper testOutputHelper) : UnitTest
         Assert.False(s.IsAdmin);
 
         var (_, storeId) = await s.CreateNewStore();
+        if (emailConfigured)
+            await s.ConfigureServerEmailWithMailPit();
+        await s.Server.PayTester.GetService<SettingsRepository>().UpdateSetting(new PoliciesSettings { RequiresConfirmedEmail = requiresConfirmedEmail });
         await s.GoToStore(storeId, StoreNavPages.Users);
         await Expect(s.Page.Locator(".store-users__require-invitation")).ToHaveCountAsync(0);
 
         var email = $"{Guid.NewGuid().ToString()[..12]}@example.com";
         await s.Page.FillAsync("#Email", email);
         await s.Page.SelectOptionAsync("#Role", "Guest");
-        await s.Page.ClickAsync("#AddUser");
+        var invited = await s.Server.WaitForEvent<BTCPayServer.Events.UserEvent.Invited>(
+            () => s.Page.ClickAsync("#AddUser"));
+        Assert.Equal(emailConfigured, invited.SendInvitationEmail);
+        Assert.Contains("/invite/", invited.InvitationLink);
 
         var alert = await s.FindAlertMessage(partialText: "The user has been added successfully");
-        var accountInvitationUrl = await alert.Locator("a.alert-link[href*='/invite/']").GetAttributeAsync("href");
-        Assert.NotNull(accountInvitationUrl);
-        Assert.DoesNotContain("/invitation/", accountInvitationUrl);
+        if (requiresConfirmedEmail)
+        {
+            await Expect(alert.Locator("a.alert-link[href*='/invite/']")).ToHaveCountAsync(0);
+            Assert.DoesNotContain(invited.InvitationLink, await s.Page.ContentAsync());
+            await Expect(alert).ToContainTextAsync(emailConfigured ? "An invitation email has been sent." : "Please contact the server administrator");
+        }
+        else
+        {
+            var accountInvitationUrl = await alert.Locator("a.alert-link[href*='/invite/']").GetAttributeAsync("href");
+            Assert.NotNull(accountInvitationUrl);
+            Assert.DoesNotContain("/invitation/", accountInvitationUrl);
+        }
 
         var row = s.Page.Locator(".store-users__row").Filter(new() { HasText = email });
         await Expect(row).ToHaveCountAsync(1);

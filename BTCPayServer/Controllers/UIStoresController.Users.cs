@@ -74,12 +74,22 @@ public partial class UIStoresController
                         var invitationEmail = await _emailSenderFactory.IsComplete();
                         var evt = (UserEvent.Invited)await UserEvent.Registered.Create(user!, currentUser, _callbackGenerator, invitationEmail);
                         _eventAggregator.Publish(evt);
-                        var emailSettingsLink = await CanModifyServerSettings() ? EmailSettingsLink() : null;
-                        serverInviteInfo = invitationEmail
-                            ? StringLocalizer["An invitation email has been sent.<br/>You may alternatively share this link with them: <a class='alert-link' href='{0}'>{0}</a>", evt.InvitationLink]
-                            : emailSettingsLink is null
-                                ? StringLocalizer["An invitation email has not been sent, because the server does not have an email server configured.<br/> You need to share this link with them: <a class='alert-link' href='{0}'>{0}</a>", evt.InvitationLink]
-                                : StringLocalizer["An invitation email has not been sent, because the server does not have an <a class='alert-link' href='{1}'>email server</a> configured.<br/> You need to share this link with them: <a class='alert-link' href='{0}'>{0}</a>", evt.InvitationLink, emailSettingsLink];
+                        var canModifyServerSettings = await CanModifyServerSettings();
+                        var emailSettingsLink = canModifyServerSettings ? EmailSettingsLink() : null;
+                        if (_policiesSettings.RequiresConfirmedEmail && !canModifyServerSettings)
+                        {
+                            serverInviteInfo = invitationEmail
+                                ? StringLocalizer["An invitation email has been sent."]
+                                : StringLocalizer["An invitation email has not been sent, because the server does not have an email server configured. Please contact the server administrator to configure email so the user can confirm their email address."];
+                        }
+                        else
+                        {
+                            serverInviteInfo = invitationEmail
+                                ? StringLocalizer["An invitation email has been sent.<br/>You may alternatively share this link with them: <a class='alert-link' href='{0}'>{0}</a>", evt.InvitationLink]
+                                : emailSettingsLink is null
+                                    ? StringLocalizer["An invitation email has not been sent, because the server does not have an email server configured.<br/> You need to share this link with them: <a class='alert-link' href='{0}'>{0}</a>", evt.InvitationLink]
+                                    : StringLocalizer["An invitation email has not been sent, because the server does not have an <a class='alert-link' href='{1}'>email server</a> configured.<br/> You need to share this link with them: <a class='alert-link' href='{0}'>{0}</a>", evt.InvitationLink, emailSettingsLink];
+                        }
                         newAccount = true;
                     }
                 }

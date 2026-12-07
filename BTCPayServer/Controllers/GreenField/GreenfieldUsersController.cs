@@ -439,7 +439,7 @@ namespace BTCPayServer.Controllers.Greenfield
                 }
             }
             _eventAggregator.Publish(await UserEvent.Registered.Create(user, await _userManager.GetUserAsync(User), _callbackGenerator, request.SendInvitationEmail is not false));
-            var model = await ForAPI(user, true);
+            var model = await ForAPI(user, isAdmin || !policies.RequiresConfirmedEmail);
             return CreatedAtAction(string.Empty, model);
         }
 

@@ -35,6 +35,22 @@ repository. The server needs outbound HTTPS access to
 service is unavailable, the page shows installed languages but cannot list the
 available packs.
 
+Some packs only translate the checkout page. Installing one for the server
+interface leaves most pages in English. Volunteers who want to complete these
+languages are welcome, see the contributor guide linked at the end of this page.
+
+## User and store languages
+
+The server language is only the default. Each user can pick their own language
+for the administration pages with **User Language** on their account page.
+
+Store owners can set the language of their public pages, such as Point of Sale,
+Crowdfund and payment request pages, with **Storefront language** under
+**Store Settings > General**. The invoice checkout keeps its own language setting.
+
+Both lists only show languages installed on this server, so install a pack first
+if the one you need is missing.
+
 ## Local corrections
 
 To correct an installed language, select **Edit** in its **Actions** column under
@@ -105,4 +121,6 @@ reinstalling starts without them.
   strings may appear in English.
 - Contribute generally useful work to
   [`btcpayserver-translator`](https://github.com/btcpayserver/btcpayserver-translator)
-  so other operators can install it as a community pack.
+    so other operators can install it as a community pack. The
+  [translation guide](https://docs.btcpayserver.org/Contribute/Translate/)
+  explains how.

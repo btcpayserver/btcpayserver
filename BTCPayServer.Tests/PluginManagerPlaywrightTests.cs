@@ -160,9 +160,8 @@ public class PluginManagerPlaywrightTests(ITestOutputHelper helper) : UnitTestBa
             BaseAddress = new Uri(BuilderBaseUrl)
         };
         await using var s = CreatePlaywrightTester(newDb: true);
-        var pluginDir = Path.Combine(TestUtils.TestDirectory, s.Server.Scope, "pay", "plugins");
-        Directory.CreateDirectory(pluginDir);
-        s.Server.PayTester.PluginDir = pluginDir;
+        s.Server.UseTestSpecificPluginDirectory();
+        var pluginDir = s.Server.PayTester.PluginDir;
         s.Server.PayTester.ConfigureServices = services =>
         {
             services.AddSingleton<IBTCPayServerPlugin>(
@@ -225,7 +224,8 @@ public class PluginManagerPlaywrightTests(ITestOutputHelper helper) : UnitTestBa
         Version manifestVersion,
         string assemblyIdentifier = PluginIdentifier)
     {
-        var pluginDir = Path.Combine(TestUtils.TestDirectory, s.Server.Scope, "pay", "plugins");
+        s.Server.UseTestSpecificPluginDirectory();
+        var pluginDir = s.Server.PayTester.PluginDir;
         var installedPluginDir = Path.Combine(pluginDir, PluginIdentifier);
         Directory.CreateDirectory(installedPluginDir);
         CompileCrashPlugin(
@@ -240,7 +240,6 @@ public class PluginManagerPlaywrightTests(ITestOutputHelper helper) : UnitTestBa
                 Version = manifestVersion,
                 Description = "Throws an expected exception for plugin crash diagnostics tests."
             }));
-        s.Server.PayTester.PluginDir = pluginDir;
     }
 
     private static void CompileCrashPlugin(string assemblyPath, string assemblyIdentifier)

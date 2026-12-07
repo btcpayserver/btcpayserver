@@ -57,7 +57,7 @@ namespace BTCPayServer.Controllers
         static readonly HashSet<string> InvoiceAdditionalDataExclude;
 
         [HttpGet("invoices/{invoiceId}/deliveries/{deliveryId}/request")]
-        [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie)]
+        [Authorize(Policy = Policies.CanViewInvoices, AuthenticationSchemes = AuthenticationSchemes.Cookie)]
         public async Task<IActionResult> WebhookDelivery(string invoiceId, string deliveryId)
         {
             var invoice = (await _InvoiceRepository.GetInvoices(new InvoiceQuery

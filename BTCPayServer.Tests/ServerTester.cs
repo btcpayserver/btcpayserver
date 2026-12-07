@@ -100,6 +100,16 @@ namespace BTCPayServer.Tests
             PayTester.SocksEndpoint = GetEnvironment("TESTS_SOCKSENDPOINT", "localhost:9050");
         }
 
+        /// <summary>
+        /// Isolate plugin files and pending changes from the default plugin directory. Call before starting the server.
+        /// </summary>
+        public ServerTester UseTestSpecificPluginDirectory()
+        {
+            PayTester.PluginDir = Path.GetFullPath(Path.Combine(PayTester._Directory, "Plugins"));
+            Directory.CreateDirectory(PayTester.PluginDir);
+            return this;
+        }
+
         public async Task RestartMigration()
         {
             var settings = PayTester.GetService<SettingsRepository>();

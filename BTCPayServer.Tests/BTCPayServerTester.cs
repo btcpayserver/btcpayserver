@@ -61,7 +61,6 @@ namespace BTCPayServer.Tests
             this.LoggerProvider = loggerProvider;
             this.TestLogs = testLogs;
             this._Directory = scope ?? throw new ArgumentNullException(nameof(scope));
-            PluginDir = Path.GetFullPath(Path.Combine(_Directory, "Plugins"));
             _lifetimeToken = cancellationToken;
             _cancellationRegistration = cancellationToken.Register(static state =>
                 _ = ((BTCPayServerTester)state).DisposeCoreAsync(true), this);

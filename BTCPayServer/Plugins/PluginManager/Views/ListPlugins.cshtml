@@ -19,12 +19,17 @@
 <div class="installed-plugins">
     <div class="sticky-header">
         <vc:title-header />
-        <button id="page-primary"
-                type="button"
-                class="btn btn-primary installed-plugins__upload"
-                data-bs-toggle="modal"
-                data-bs-target="#upload-plugin-modal"
-                text-translate="true">Upload plugin</button>
+        <div class="d-flex flex-wrap gap-3">
+            <a asp-action="PluginDirectory"
+               class="btn btn-secondary installed-plugins__browse"
+               text-translate="true">Browse plugins</a>
+            <button id="page-primary"
+                    type="button"
+                    class="btn btn-primary installed-plugins__upload"
+                    data-bs-toggle="modal"
+                    data-bs-target="#upload-plugin-modal"
+                    text-translate="true">Upload plugin</button>
+        </div>
     </div>
 
     <partial name="_StatusMessage" />

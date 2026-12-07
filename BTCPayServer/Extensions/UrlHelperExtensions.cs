@@ -35,7 +35,11 @@ namespace Microsoft.AspNetCore.Mvc
                 return url;
             if (httpRequest is null)
                 return null;
-            if (Uri.TryCreate(url, UriKind.Absolute, out var r) && r.Host.Equals(httpRequest.Host.Host) && (!httpRequest.IsHttps || r.Scheme == "https"))
+            if (Uri.TryCreate(url, UriKind.Absolute, out var r) &&
+                (r.Scheme == Uri.UriSchemeHttp || r.Scheme == Uri.UriSchemeHttps) &&
+                r.Scheme.Equals(httpRequest.Scheme, StringComparison.OrdinalIgnoreCase) &&
+                r.Host.Equals(httpRequest.Host.Host, StringComparison.OrdinalIgnoreCase) &&
+                r.Port == (httpRequest.Host.Port ?? (httpRequest.IsHttps ? 443 : 80)))
                 return url;
             return null;
         }

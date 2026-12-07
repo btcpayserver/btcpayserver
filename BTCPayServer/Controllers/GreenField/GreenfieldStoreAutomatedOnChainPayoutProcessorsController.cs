@@ -23,12 +23,14 @@ namespace BTCPayServer.Controllers.Greenfield
     {
         private readonly PayoutProcessorService _payoutProcessorService;
         private readonly EventAggregator _eventAggregator;
+        private readonly OnChainAutomatedPayoutSenderFactory _factory;
 
         public GreenfieldStoreAutomatedOnChainPayoutProcessorsController(PayoutProcessorService payoutProcessorService,
-            EventAggregator eventAggregator)
+            EventAggregator eventAggregator, OnChainAutomatedPayoutSenderFactory factory)
         {
             _payoutProcessorService = payoutProcessorService;
             _eventAggregator = eventAggregator;
+            _factory = factory;
         }
 
         [Authorize(Policy = Policies.CanViewStoreSettings, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
@@ -84,9 +86,11 @@ namespace BTCPayServer.Controllers.Greenfield
                 ModelState.AddModelError(nameof(request.Threshold), "The threshold should be greater than or equal to 0");
             if (request.FeeBlockTarget is int t && (t < 1 || t > 1000))
                 ModelState.AddModelError(nameof(request.FeeBlockTarget), "The feeBlockTarget should be between 1 and 1000");
+            if (!PayoutMethodId.TryParse(paymentMethod, out var payoutMethodId) ||
+                !_factory.GetSupportedPayoutMethods().Contains(payoutMethodId))
+                return this.CreateAPIError(400, "payout-method-not-supported", "This processor does not support the specified payout method.");
             if (!ModelState.IsValid)
                 return this.CreateValidationError(ModelState);
-            var payoutMethodId = PayoutMethodId.Parse(paymentMethod);
             var activeProcessor =
                 (await _payoutProcessorService.GetProcessors(
                     new PayoutProcessorService.PayoutProcessorQuery()

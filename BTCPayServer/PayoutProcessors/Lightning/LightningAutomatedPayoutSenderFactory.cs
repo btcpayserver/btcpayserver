@@ -57,7 +57,7 @@ public class LightningAutomatedPayoutSenderFactory : IPayoutProcessorFactory
             throw new NotSupportedException("This processor cannot handle the provided requirements");
         }
         var payoutMethodId = settings.GetPayoutMethodId();
-        if (!_handlers.TryGetValue(payoutMethodId, out _))
+        if (!_supportedPayoutMethods.Contains(payoutMethodId))
             return null;
         return ActivatorUtilities.CreateInstance<LightningAutomatedPayoutProcessor>(_serviceProvider, settings, payoutMethodId);
     }

@@ -213,6 +213,26 @@
                     },
                     "404": {
                         "description": "The key is not found for this store"
+                    },
+                    "400": {
+                        "description": "Unsupported payout method (`payout-method-not-supported`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid settings",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationProblemDetails"
+                                }
+                            }
+                        }
                     }
                 },
                 "security": [
@@ -314,6 +334,26 @@
                     },
                     "404": {
                         "description": "The key is not found for this store"
+                    },
+                    "400": {
+                        "description": "Unsupported payout method (`payout-method-not-supported`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid settings",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationProblemDetails"
+                                }
+                            }
+                        }
                     }
                 },
                 "security": [

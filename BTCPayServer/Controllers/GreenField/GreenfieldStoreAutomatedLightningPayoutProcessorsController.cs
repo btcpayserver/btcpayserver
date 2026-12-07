@@ -23,12 +23,14 @@ namespace BTCPayServer.Controllers.Greenfield
     {
         private readonly PayoutProcessorService _payoutProcessorService;
         private readonly EventAggregator _eventAggregator;
+        private readonly LightningAutomatedPayoutSenderFactory _factory;
 
         public GreenfieldStoreAutomatedLightningPayoutProcessorsController(PayoutProcessorService payoutProcessorService,
-            EventAggregator eventAggregator)
+            EventAggregator eventAggregator, LightningAutomatedPayoutSenderFactory factory)
         {
             _payoutProcessorService = payoutProcessorService;
             _eventAggregator = eventAggregator;
+            _factory = factory;
         }
 
         [Authorize(Policy = Policies.CanViewStoreSettings, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
@@ -75,9 +77,11 @@ namespace BTCPayServer.Controllers.Greenfield
             string storeId, string payoutMethodId, LightningAutomatedPayoutSettings request)
         {
             AutomatedPayoutConstants.ValidateInterval(ModelState, request.IntervalSeconds, nameof(request.IntervalSeconds));
+            if (!PayoutMethodId.TryParse(payoutMethodId, out var pmi) ||
+                !_factory.GetSupportedPayoutMethods().Contains(pmi))
+                return this.CreateAPIError(400, "payout-method-not-supported", "This processor does not support the specified payout method.");
             if (!ModelState.IsValid)
                 return this.CreateValidationError(ModelState);
-            var pmi = PayoutMethodId.Parse(payoutMethodId);
             var activeProcessor =
                 (await _payoutProcessorService.GetProcessors(
                     new PayoutProcessorService.PayoutProcessorQuery()

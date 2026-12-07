@@ -60,7 +60,7 @@ public class OnChainAutomatedPayoutSenderFactory : EventHostedServiceBase, IPayo
             throw new NotSupportedException("This processor cannot handle the provided requirements");
         }
         var payoutMethodId = settings.GetPayoutMethodId();
-        if (!_handlers.TryGetValue(payoutMethodId, out _))
+        if (!_supportedPayoutMethods.Contains(payoutMethodId))
             return Task.FromResult<IHostedService>(null);
         return Task.FromResult<IHostedService>(ActivatorUtilities.CreateInstance<OnChainAutomatedPayoutProcessor>(_serviceProvider, settings, payoutMethodId));
     }

@@ -77,19 +77,28 @@ public class APIKeyPathPolicyTests
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData(null)]
-    [InlineData("POST ")]
-    [InlineData("PÖST")]
-    [InlineData("poſt")]
-    [InlineData("GET\n")]
-    public void MalformedMethodsFailClosed(string method)
+    [InlineData("", "/valid")]
+    [InlineData(null, "/valid")]
+    [InlineData("POST ", "/valid")]
+    [InlineData("PÖST", "/valid")]
+    [InlineData("poſt", "/valid")]
+    [InlineData("GET\n", "/valid")]
+    [InlineData("GET", "/stores//invoices")]
+    [InlineData("GET", "/stores/./invoices")]
+    [InlineData("GET", "/stores/../invoices")]
+    [InlineData("GET", "/stores\\invoices")]
+    [InlineData("GET", "/stores/%2Finvoices")]
+    [InlineData("GET", "/stores/%5cinvoices")]
+    [InlineData("GET", "/stores/%2E%2e/invoices")]
+    [InlineData("GET", "/stores/%252finvoices")]
+    [InlineData("GET", "/stores/\0/invoices")]
+    public void InvalidMethodsAndPathsFailClosed(string method, string path)
     {
-        foreach (var fallback in new[] { "DEFAULT ALLOW", "ALLOW * /**\nDEFAULT DENY" })
+        foreach (var text in new[] { "DEFAULT ALLOW", "ALLOW * /**\nDEFAULT DENY" })
         {
-            Assert.True(APIKeyPathPolicy.TryParse($"DENY POST,PUT,PATCH,DELETE /api/v1/**\n{fallback}", out var policy, out _));
-            Assert.False(policy.Allows(method, "/api/v1/invoices"));
-            Assert.False(policy.Allows(method, "/other"));
+            Assert.True(APIKeyPathPolicy.TryParse(text, out var policy, out _));
+            Assert.False(policy.Allows(method, path));
+            Assert.False(policy.Allows(method, new[] { "/safe", path }));
         }
     }
 
@@ -111,51 +120,23 @@ public class APIKeyPathPolicyTests
     }
 
     [Theory]
-    [InlineData("/stores//invoices")]
-    [InlineData("/stores/./invoices")]
-    [InlineData("/stores/../invoices")]
-    [InlineData("/stores\\invoices")]
-    [InlineData("/stores/%2Finvoices")]
-    [InlineData("/stores/%5cinvoices")]
-    [InlineData("/stores/%2E%2e/invoices")]
-    [InlineData("/stores/%252finvoices")]
-    [InlineData("/stores/\0/invoices")]
-    public void AmbiguousPathsFailClosedEvenWithDefaultAllow(string path)
-    {
-        Assert.True(APIKeyPathPolicy.TryParse("DEFAULT ALLOW", out var policy, out _));
-        Assert.False(policy.Allows("GET", path));
-        Assert.False(policy.Allows("GET", new[] { "/safe", path }));
-    }
-
-    [Theory]
-    [InlineData("/api/../api/invoices")]
-    [InlineData("/api/%2finvoices")]
-    [InlineData("/api/%252finvoices")]
-    [InlineData("http://merchant.example/api/../api/invoices")]
-    [InlineData("http://merchant.example/api/%2finvoices")]
-    [InlineData("http://merchant.example/api/%252finvoices")]
-    public void NormalizedRequestCannotHideAmbiguousOriginalPath(string rawTarget)
-    {
-        Assert.True(APIKeyPathPolicy.TryParse("ALLOW GET /api/invoices\nDEFAULT DENY", out var policy, out _));
-        var context = new DefaultHttpContext();
-        context.Request.Method = "GET";
-        context.Request.Path = "/api/invoices";
-        context.Features.Get<IHttpRequestFeature>().RawTarget = rawTarget;
-        Assert.False(policy.Allows(context.Request));
-        Assert.False(policy.Allows(context.Request, ["/api/invoices"]));
-    }
-
-    [Theory]
-    [InlineData("http://merchant.example/api/invoices?next=/denied", "/api/invoices")]
-    [InlineData("https://merchant.example/api/invoices", "/api/invoices")]
-    [InlineData("http://merchant.example?next=/denied", "/")]
-    public void AbsoluteFormTargetsDoNotTreatAuthorityAsPartOfPath(string rawTarget, string path)
+    [InlineData("/api/../api/invoices", "/api/invoices", false)]
+    [InlineData("/api/%2finvoices", "/api/invoices", false)]
+    [InlineData("/api/%252finvoices", "/api/invoices", false)]
+    [InlineData("http://merchant.example/api/../api/invoices", "/api/invoices", false)]
+    [InlineData("http://merchant.example/api/%2finvoices", "/api/invoices", false)]
+    [InlineData("http://merchant.example/api/%252finvoices", "/api/invoices", false)]
+    [InlineData("http://merchant.example/api/invoices?next=/denied", "/api/invoices", true)]
+    [InlineData("https://merchant.example/api/invoices", "/api/invoices", true)]
+    [InlineData("http://merchant.example?next=/denied", "/", true)]
+    public void OriginalRequestTargetsAreValidatedBeforePathMatching(string rawTarget, string path, bool allowed)
     {
         Assert.True(APIKeyPathPolicy.TryParse($"ALLOW GET {path}\nDEFAULT DENY", out var policy, out _));
         var context = new DefaultHttpContext();
         context.Request.Method = "GET";
         context.Request.Path = path;
         context.Features.Get<IHttpRequestFeature>().RawTarget = rawTarget;
-        Assert.True(policy.Allows(context.Request));
+        Assert.Equal(allowed, policy.Allows(context.Request));
+        Assert.Equal(allowed, policy.Allows(context.Request, [path]));
     }
 }

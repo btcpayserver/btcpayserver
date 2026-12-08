@@ -17,7 +17,7 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
 {
     [Fact]
     [Trait("Integration", "Integration")]
-    public async Task PolicyIsPersistedAndEnforcedWithoutGrantingPermissions()
+    public async Task PoliciesArePersistedValidatedAndEnforced()
     {
         using var tester = CreateServerTester();
         await tester.StartAsync();
@@ -46,6 +46,9 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
         var invalid = new CreateApiKeyRequest { PathPolicy = "ALLOW GET /api/v1/**" };
         await AssertEx.AssertValidationError(["PathPolicy"], () => accountClient.CreateAPIKey(invalid));
         await AssertEx.AssertValidationError(["PathPolicy"], () => accountClient.CreateAPIKey(user.UserId, invalid));
+
+        await AssertRawRequestEnforcement(tester, accountClient);
+        await AssertAuthenticationBoundaries(tester, user, accountClient);
     }
 
     [Fact]
@@ -220,16 +223,8 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
         }
     }
 
-    [Fact]
-    [Trait("Integration", "Integration")]
-    public async Task CraftedRequestsCannotBypassPathPolicies()
+    private static async Task AssertRawRequestEnforcement(ServerTester tester, BTCPayServerClient accountClient)
     {
-        using var tester = CreateServerTester();
-        await tester.StartAsync();
-        var user = tester.NewAccount();
-        await user.GrantAccessAsync();
-        await user.MakeAdmin();
-        var accountClient = await user.CreateClient();
         var methodRestrictedKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest
         {
             Permissions = [Permission.Create(Policies.Unrestricted)],
@@ -289,16 +284,8 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
         return (HttpStatusCode)int.Parse(statusLine.Split(' ')[1]);
     }
 
-    [Fact]
-    [Trait("Integration", "Integration")]
-    public async Task PolicyRestrictsKeyAuthenticationButAllowsAnonymousRoutes()
+    private static async Task AssertAuthenticationBoundaries(ServerTester tester, TestAccount user, BTCPayServerClient accountClient)
     {
-        using var tester = CreateServerTester();
-        await tester.StartAsync();
-        var user = tester.NewAccount();
-        await user.GrantAccessAsync();
-        await user.MakeAdmin();
-        var accountClient = await user.CreateClient();
         var key = await accountClient.CreateAPIKey(new CreateApiKeyRequest
         {
             Permissions = [Permission.Create(Policies.Unrestricted)],

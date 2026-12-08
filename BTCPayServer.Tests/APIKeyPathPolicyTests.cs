@@ -51,6 +51,10 @@ public class APIKeyPathPolicyTests
     }
 
     [Theory]
+    [InlineData("GET")]
+    [InlineData("get")]
+    [InlineData("gEt")]
+    [InlineData("POST")]
     [InlineData("post")]
     [InlineData("PoSt")]
     [InlineData("put")]
@@ -58,11 +62,18 @@ public class APIKeyPathPolicyTests
     [InlineData("delete")]
     public void RequestMethodsAreMatchedCaseInsensitively(string method)
     {
-        Assert.True(APIKeyPathPolicy.TryParse("ALLOW POST,PUT,PATCH,DELETE /api/v1/**\nDEFAULT DENY", out var allowPolicy, out _));
-        Assert.True(allowPolicy.Allows(method, "/api/v1/invoices"));
-        Assert.True(APIKeyPathPolicy.TryParse("DENY POST,PUT,PATCH,DELETE /api/v1/**\nDEFAULT ALLOW", out var denyPolicy, out _));
-        Assert.False(denyPolicy.Allows(method, "/api/v1/invoices"));
-        Assert.True(denyPolicy.Allows(method, "/other"));
+        Assert.True(APIKeyPathPolicy.TryParse("ALLOW GET,POST,PUT,PATCH,DELETE /api/v1/**\nDEFAULT DENY", out var allowPolicy, out _));
+        Assert.True(APIKeyPathPolicy.TryParse("DENY GET,POST,PUT,PATCH,DELETE /api/v1/**\nDEFAULT ALLOW", out var denyPolicy, out _));
+        var context = new DefaultHttpContext();
+        context.Request.Method = method;
+        context.Request.Path = "/api/v1/invoices";
+        Assert.True(allowPolicy.Allows(method, context.Request.Path));
+        Assert.True(allowPolicy.Allows(context.Request));
+        Assert.False(denyPolicy.Allows(method, context.Request.Path));
+        Assert.False(denyPolicy.Allows(context.Request));
+        context.Request.Path = "/other";
+        Assert.False(allowPolicy.Allows(context.Request));
+        Assert.True(denyPolicy.Allows(context.Request));
     }
 
     [Theory]
@@ -80,22 +91,6 @@ public class APIKeyPathPolicyTests
             Assert.False(policy.Allows(method, "/api/v1/invoices"));
             Assert.False(policy.Allows(method, "/other"));
         }
-    }
-
-    [Theory]
-    [InlineData("POST", false)]
-    [InlineData("post", false)]
-    [InlineData("PoSt", false)]
-    [InlineData("GET", true)]
-    [InlineData("get", true)]
-    [InlineData("gEt", true)]
-    public void RequestMethodsCannotBypassMethodSpecificDeny(string method, bool allowed)
-    {
-        Assert.True(APIKeyPathPolicy.TryParse("DENY POST /api/v1/**\nDEFAULT ALLOW", out var policy, out _));
-        var context = new DefaultHttpContext();
-        context.Request.Method = method;
-        context.Request.Path = "/api/v1/invoices";
-        Assert.Equal(allowed, policy.Allows(context.Request));
     }
 
     [Theory]

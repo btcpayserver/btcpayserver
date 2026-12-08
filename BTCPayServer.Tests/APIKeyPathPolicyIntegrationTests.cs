@@ -50,7 +50,7 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
 
     [Fact]
     [Trait("Integration", "Integration")]
-    public async Task InvoiceAliasesShareOrderedRulesAndUseTheOwningStore()
+    public async Task AliasesShareOrderedRulesAndRespectResourceBoundaries()
     {
         using var tester = CreateServerTester();
         await tester.StartAsync();
@@ -58,6 +58,13 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
         await user.GrantAccessAsync();
         await user.RegisterDerivationSchemeAsync("BTC");
         var accountClient = await user.CreateClient(Policies.Unrestricted);
+        await AssertInvoiceAliases(tester, user, accountClient);
+        await AssertResourceAliases(tester, user, accountClient);
+        await AssertWebhookAndRateAliases(user, accountClient);
+    }
+
+    private static async Task AssertInvoiceAliases(ServerTester tester, TestAccount user, BTCPayServerClient accountClient)
+    {
         var invoice = await accountClient.CreateInvoice(user.StoreId, new CreateInvoiceRequest { Amount = 0.001m, Currency = "BTC" });
         var otherStore = await accountClient.CreateStore(new CreateStoreRequest { Name = "Other store" });
         FormattableString shortPath = $"api/v1/invoices/{invoice.Id}";
@@ -114,16 +121,8 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
             () => user.CreateClientFromAPIKey(noPermission.ApiKey).GetInvoice(invoice.Id));
     }
 
-    [Fact]
-    [Trait("Integration", "Integration")]
-    public async Task ResourceAliasesKeepMethodsAndSuffixesSeparate()
+    private static async Task AssertResourceAliases(ServerTester tester, TestAccount user, BTCPayServerClient accountClient)
     {
-        using var tester = CreateServerTester();
-        await tester.StartAsync();
-        var user = tester.NewAccount();
-        await user.GrantAccessAsync();
-        await user.RegisterDerivationSchemeAsync("BTC");
-        var accountClient = await user.CreateClient(Policies.Unrestricted);
         var createKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest
         {
             Permissions = [Permission.Create(Policies.CanModifyPaymentRequests)],
@@ -178,15 +177,8 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
             await AssertEx.AssertApiError(401, "unauthenticated", () => denyClient.SendHttpRequest<object>(path, method: method));
     }
 
-    [Fact]
-    [Trait("Integration", "Integration")]
-    public async Task OptionalResourceIdsAndControllerRelativeAliasesAreResolved()
+    private static async Task AssertWebhookAndRateAliases(TestAccount user, BTCPayServerClient accountClient)
     {
-        using var tester = CreateServerTester();
-        await tester.StartAsync();
-        var user = tester.NewAccount();
-        await user.GrantAccessAsync();
-        var accountClient = await user.CreateClient(Policies.Unrestricted);
         var webhook = await accountClient.CreateWebhook(user.StoreId,
             new CreateStoreWebhookRequest { Url = "https://example.com/webhook", Enabled = false });
         var allowKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest

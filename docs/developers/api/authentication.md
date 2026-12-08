@@ -24,9 +24,10 @@ create a new key. Keys expired for more than seven days are automatically delete
 Expiration applies only to the credential itself: a key permitted to create keys
 may create one that outlives it.
 
-To limit which endpoints a key can call, turn on **Enable path restrictions**
+To limit which request paths a key can call, turn on **Enable path restrictions**
 when creating it, or set `pathPolicy` through the API. Use Allow/Deny rules to
-choose paths and HTTP methods; see `/docs` for the format.
+choose paths and HTTP methods; see `/docs` for the format. Rules match request
+URLs, not logical operations, so cover every route alias of an operation separately.
 
 ## Basic authentication
 

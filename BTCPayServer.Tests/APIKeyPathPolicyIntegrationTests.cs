@@ -1,7 +1,10 @@
 using System;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Text;
 using System.Threading.Tasks;
 using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
@@ -43,6 +46,73 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
         var invalid = new CreateApiKeyRequest { PathPolicy = "ALLOW GET /api/v1/**" };
         await AssertEx.AssertValidationError(["PathPolicy"], () => accountClient.CreateAPIKey(invalid));
         await AssertEx.AssertValidationError(["PathPolicy"], () => accountClient.CreateAPIKey(user.UserId, invalid));
+    }
+
+    [Fact]
+    [Trait("Integration", "Integration")]
+    public async Task CraftedRequestsCannotBypassPathPolicies()
+    {
+        using var tester = CreateServerTester();
+        await tester.StartAsync();
+        var user = tester.NewAccount();
+        await user.GrantAccessAsync();
+        await user.MakeAdmin();
+        var accountClient = await user.CreateClient();
+        var methodRestrictedKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest
+        {
+            Permissions = [Permission.Create(Policies.Unrestricted)],
+            PathPolicy = "DENY GET /api/test/apikey/me/id\nDEFAULT ALLOW"
+        });
+
+        foreach (var method in new[] { "GET", "get", "gEt" })
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                await SendRawRequest(tester, methodRestrictedKey.ApiKey, method, "/api/test/apikey/me/id"));
+        }
+
+        var unrestrictedPathKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest
+        {
+            Permissions = [Permission.Create(Policies.Unrestricted)],
+            PathPolicy = "DEFAULT ALLOW"
+        });
+        Assert.Equal(HttpStatusCode.OK, await SendRawGet(tester, unrestrictedPathKey.ApiKey, "/api/test/apikey/me/is-admin"));
+        var authority = tester.PayTester.ServerUri.Authority;
+        Assert.Equal(HttpStatusCode.OK, await SendRawGet(tester, unrestrictedPathKey.ApiKey, $"http://{authority}/api/test/apikey/me/is-admin"));
+
+        var ambiguousTargets = new[]
+        {
+            "/api/test/apikey/me/./is-admin",
+            "/api/test/apikey/me/x/../is-admin",
+            "/api/test/apikey/me/%2e/is-admin",
+            "/api/test/apikey/me/x/%2E%2e/is-admin",
+            "/api/test/apikey/me%2fis-admin",
+            "/api/test/apikey/me%252fis-admin",
+            "/api/test/apikey/me//is-admin",
+            "/api/test/apikey/me%5cis-admin",
+            $"http://{authority}/api/test/apikey/me/./is-admin"
+        };
+        foreach (var target in ambiguousTargets)
+        {
+            var status = await SendRawGet(tester, unrestrictedPathKey.ApiKey, target);
+            Assert.True(status != HttpStatusCode.OK, $"Request target reached a protected endpoint: {target}");
+        }
+    }
+
+    private static Task<HttpStatusCode> SendRawGet(ServerTester tester, string apiKey, string rawTarget)
+        => SendRawRequest(tester, apiKey, "GET", rawTarget);
+
+    private static async Task<HttpStatusCode> SendRawRequest(ServerTester tester, string apiKey, string method, string rawTarget)
+    {
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, tester.PayTester.Port);
+        await using var stream = client.GetStream();
+        var request = $"{method} {rawTarget} HTTP/1.1\r\nHost: {tester.PayTester.ServerUri.Authority}\r\nAuthorization: token {apiKey}\r\nConnection: close\r\n\r\n";
+        var bytes = Encoding.ASCII.GetBytes(request);
+        await stream.WriteAsync(bytes);
+        using var reader = new StreamReader(stream, Encoding.ASCII);
+        var statusLine = await reader.ReadLineAsync();
+        Assert.NotNull(statusLine);
+        return (HttpStatusCode)int.Parse(statusLine.Split(' ')[1]);
     }
 
     [Fact]

@@ -198,6 +198,24 @@ namespace BTCPayServer.Tests
             var notExpectedInvoiceId = invoiceData.Id;
             invoiceData = await client.PayPaymentRequest(paymentTestPaymentRequest.Id, new PayPaymentRequestRequest() { AllowPendingInvoiceReuse = false });
             Assert.NotEqual(notExpectedInvoiceId, invoiceData.Id);
+
+            // A pending invoice for more than the amount still due isn't reused, as it would overcharge
+            paymentTestPaymentRequest = await client.CreatePaymentRequest(user.StoreId,
+                new() { Amount = 0.1m, AllowCustomPaymentAmounts = true, Currency = "BTC", Title = "Payment test title" });
+            var fullAmountInvoice = await client.PayPaymentRequest(paymentTestPaymentRequest.Id, new PayPaymentRequestRequest() { Amount = 0.1m });
+            Assert.Equal(0.1m, fullAmountInvoice.Amount);
+            var partialAmountInvoice = await client.PayPaymentRequest(paymentTestPaymentRequest.Id, new PayPaymentRequestRequest() { Amount = 0.04m });
+            await Pay(partialAmountInvoice.Id, true);
+
+            invoiceData = await client.PayPaymentRequest(paymentTestPaymentRequest.Id, new PayPaymentRequestRequest() { AllowPendingInvoiceReuse = true });
+            Assert.NotEqual(fullAmountInvoice.Id, invoiceData.Id);
+            Assert.Equal(0.06m, invoiceData.Amount);
+
+            // The checkout page reuses the invoice that fits the amount due, not the larger one
+            var uiInvoiceId = (await user.GetController<UIPaymentRequestController>()
+                    .PayPaymentRequest(paymentTestPaymentRequest.Id, false)).AssertType<OkObjectResult>().Value
+                .AssertType<string>();
+            Assert.Equal(invoiceData.Id, uiInvoiceId);
         }
 
         [Fact]

@@ -110,7 +110,7 @@ namespace BTCPayServer.Controllers.Greenfield
 
 			if (pay?.AllowPendingInvoiceReuse is true)
 			{
-				if (pr.Invoices.GetReusableInvoice(amount)?.Id is string invoiceId)
+				if (pr.Invoices.GetReusableInvoice(amount, pr.AmountDue)?.Id is string invoiceId)
 				{
 					var inv = await _InvoiceRepository.GetInvoice(invoiceId);
 					return Ok(GreenfieldInvoiceController.ToModel(inv, _linkGenerator, _currencyNameTable, Request));

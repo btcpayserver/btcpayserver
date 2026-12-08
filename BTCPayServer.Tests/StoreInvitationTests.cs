@@ -207,7 +207,7 @@ public class StoreInvitationTests(ITestOutputHelper testOutputHelper) : UnitTest
     [Trait("Playwright", "Playwright")]
     public async Task NonAdminStoreOwnerCanCreateAndAddNewUser(bool requiresConfirmedEmail, bool emailConfigured)
     {
-        await using var s = CreatePlaywrightTester();
+        await using var s = CreatePlaywrightTester(newDb: true);
         await s.StartAsync();
 
         // The first registered user is always a server admin, so create the store with a plain user.

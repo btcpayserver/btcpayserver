@@ -25,6 +25,7 @@ namespace BTCPayServer.Security.Greenfield
         ILoggerFactory logger,
         UrlEncoder encoder,
         UserService userService,
+        APIKeyPathResolver pathResolver,
         UserManager<ApplicationUser> userManager)
         : GreenfieldAuthenticationHandler(options, logger, encoder, mvcOptions)
     {
@@ -57,9 +58,14 @@ namespace BTCPayServer.Security.Greenfield
                 return Fail($"ApiKey authentication failed: {loggingContext.Failures[0].Text.Value}");
 
             var blob = key.GetBlob();
-            if (!APIKeyPathPolicy.TryParse(blob?.PathPolicy, out var pathPolicy, out _) ||
-                pathPolicy is not null && !pathPolicy.Allows(Request))
+            if (!APIKeyPathPolicy.TryParse(blob?.PathPolicy, out var pathPolicy, out _))
                 return Fail("The API key path policy denies this request.");
+            if (pathPolicy is not null)
+            {
+                var paths = await pathResolver.Resolve(Context);
+                if (paths is null || !pathPolicy.Allows(Request, paths))
+                    return Fail("The API key path policy denies this request.");
+            }
             var claims = new List<Claim> { new (identityOptions.CurrentValue.ClaimsIdentity.UserIdClaimType, key.UserId) };
             claims.Add(new Claim(GreenfieldConstants.ClaimTypes.APIKeyId, key.Id));
             claims.AddRange((await userManager.GetRolesAsync(key.User)).Select(s => new Claim(identityOptions.CurrentValue.ClaimsIdentity.RoleClaimType, s)));

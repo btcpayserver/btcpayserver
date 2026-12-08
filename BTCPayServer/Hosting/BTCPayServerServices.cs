@@ -513,6 +513,7 @@ namespace BTCPayServer.Hosting
             services.AddSingleton<IPermissionHandler, BuiltInPermissionHandler>();
             services.AddSingleton<IPermissionScopeProvider, BuiltInPermissionScopeProvider>();
             services.AddSingleton<RouteStoreResolver>();
+            services.AddSingleton<APIKeyPathResolver>();
             services.AddSingleton<BuiltInPermissionScopeProvider.IStoreScopeProvider, BuiltInPermissionScopeProvider.SqlStoreScopeProvider>();
 
             foreach (var routeDataToStoreId in new BuiltInPermissionScopeProvider.RouteValueToStoreIdQuery[]

@@ -26,8 +26,8 @@ may create one that outlives it.
 
 To limit which request paths a key can call, turn on **Enable path restrictions**
 when creating it, or set `pathPolicy` through the API. Use Allow/Deny rules to
-choose paths and HTTP methods; see `/docs` for the format. Rules match request
-URLs, not logical operations, so cover every route alias of an operation separately.
+choose paths and HTTP methods; see `/docs` for the format. Equivalent route aliases
+are checked together, and the first matching rule wins.
 
 ## Basic authentication
 

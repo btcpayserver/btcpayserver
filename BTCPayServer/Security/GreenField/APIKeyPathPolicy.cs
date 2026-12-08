@@ -99,15 +99,16 @@ public sealed class APIKeyPathPolicy
 
     public bool Allows(string method, IReadOnlyList<string> paths)
     {
-        // Routing accepts mixed-case verbs; reject anything outside the policy's method grammar.
-        if (string.IsNullOrEmpty(method) || method.Any(c => c is < 'A' or > 'Z') ||
+        // Match routing's case-insensitive verbs without folding non-ASCII characters into valid methods.
+        if (string.IsNullOrEmpty(method) || method.Any(c => !char.IsAsciiLetter(c)) ||
             paths.Count == 0 || paths.Any(HasAmbiguousPath))
             return false;
+        method = method.ToUpperInvariant();
         var pathsSegments = paths.Select(GetSegments).ToArray();
         // Rule order takes precedence over alias order; DEFAULT applies only if none match.
         foreach (var rule in _rules)
         {
-            if (rule.Methods[0] != "*" && !rule.Methods.Contains(method, StringComparer.OrdinalIgnoreCase))
+            if (rule.Methods[0] != "*" && !rule.Methods.Contains(method, StringComparer.Ordinal))
                 continue;
             if (pathsSegments.Any(segments =>
                     (rule.Recursive ? segments.Length >= rule.Segments.Length : segments.Length == rule.Segments.Length) &&

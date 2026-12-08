@@ -82,6 +82,8 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
             var client = user.CreateClientFromAPIKey(key.ApiKey);
             foreach (var path in new[] { shortPath, storePath })
             {
+                Assert.Equal(allowed ? HttpStatusCode.OK : HttpStatusCode.Unauthorized,
+                    await SendRawRequest(tester, key.ApiKey, "gEt", $"/{path}"));
                 if (allowed)
                     Assert.Equal(invoice.Id, (await client.SendHttpRequest<InvoiceData>(path)).Id);
                 else
@@ -246,6 +248,8 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
         {
             Assert.Equal(HttpStatusCode.Unauthorized,
                 await SendRawRequest(tester, methodRestrictedKey.ApiKey, method, "/api/test/apikey/me/id"));
+            Assert.Equal(HttpStatusCode.OK,
+                await SendRawRequest(tester, methodRestrictedKey.ApiKey, method, "/api/test/apikey/me/is-admin"));
         }
 
         var unrestrictedPathKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest

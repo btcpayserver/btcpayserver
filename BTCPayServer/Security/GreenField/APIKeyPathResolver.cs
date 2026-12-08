@@ -6,75 +6,91 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.AspNetCore.Routing.Template;
+using Invoices = BTCPayServer.Controllers.Greenfield.GreenfieldInvoiceController;
+using PaymentRequests = BTCPayServer.Controllers.Greenfield.GreenfieldPaymentRequestsController;
+using PullPayments = BTCPayServer.Controllers.Greenfield.GreenfieldPullPaymentController;
+using Rates = BTCPayServer.Controllers.GreenField.GreenfieldStoreRateConfigurationController;
+using Webhooks = BTCPayServer.Plugins.Webhooks.Controllers.GreenfieldStoreWebhooksController;
 
 namespace BTCPayServer.Security.Greenfield;
 
-public class APIKeyPathResolver(
-    EndpointDataSource endpointDataSource,
-    TemplateBinderFactory templateBinderFactory,
-    RouteStoreResolver routeStoreResolver)
+public class APIKeyPathResolver(RouteStoreResolver routeStoreResolver)
 {
     // A null result means an alias could not be resolved safely.
     public async Task<IReadOnlyList<string>?> Resolve(HttpContext context)
     {
-        var endpoint = context.GetEndpoint();
-        List<string> paths = [context.Request.Path.Value ?? "/"];
-        if (endpoint is not RouteEndpoint current ||
-            endpoint.Metadata.GetMetadata<ControllerActionDescriptor>() is not { } action)
+        string[] paths = [context.Request.Path.Value ?? "/"];
+        if (context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>() is not { } action)
             return paths;
 
-        var values = new RouteValueDictionary(context.Request.RouteValues);
-        var resourceParameters = ResourceParameters(current);
-        var aliases = endpointDataSource.Endpoints.OfType<RouteEndpoint>()
-            .Where(candidate =>
-                candidate != current &&
-                candidate.Metadata.GetMetadata<ControllerActionDescriptor>() is { } candidateAction &&
-                candidateAction.MethodInfo == action.MethodInfo &&
-                candidateAction.ControllerTypeInfo == action.ControllerTypeInfo &&
-                (candidate.Metadata.GetMetadata<HttpMethodMetadata>() is not { HttpMethods.Count: > 0 } methods ||
-                 methods.HttpMethods.Contains(context.Request.Method, StringComparer.OrdinalIgnoreCase)) &&
-                resourceParameters.SetEquals(ResourceParameters(candidate)) &&
-                // An optional identifier on the current route may be required by an item-only route.
-                candidate.RoutePattern.Parameters.All(parameter =>
-                    IsStoreId(parameter.Name) || parameter.IsOptional || parameter.Default is not null ||
-                    values.TryGetValue(parameter.Name, out var value) && !string.IsNullOrEmpty(value?.ToString())))
-            .ToArray();
-        if (aliases.Length == 0)
-            return paths;
-        if (aliases.Append(current).Any(alias => alias.RoutePattern.Parameters.Any(parameter => IsStoreId(parameter.Name))))
+        string? Value(string name) => context.Request.RouteValues.TryGetValue(name, out var value) ? value as string : null;
+        var controller = action.ControllerTypeInfo.AsType();
+        var operation = (action.MethodInfo.Name, context.Request.Method.ToUpperInvariant());
+        // Compatibility only: new API operations must not introduce route aliases.
+        string?[]? segments = controller switch
         {
-            // Resolve the owner even when storeId is supplied, so it cannot name a different store.
-            if (await routeStoreResolver.Resolve(context.GetRouteData()) is not RouteStoreResolver.Resolution.Resolved resolved)
-                return null;
-            values["storeId"] = resolved.StoreId;
-        }
-
-        foreach (var alias in aliases)
-        {
-            // Pass only path parameters; unused values would otherwise become a query string.
-            var aliasValues = new RouteValueDictionary();
-            foreach (var parameter in alias.RoutePattern.Parameters)
+            var type when type == typeof(Invoices) => operation switch
             {
-                if (values.TryGetValue(parameter.Name, out var value))
-                    aliasValues[parameter.Name] = value;
-            }
-            var binder = templateBinderFactory.Create(alias.RoutePattern);
-            var result = binder.GetValues(null, aliasValues);
-            if (result is null)
-                return null;
-            if (!binder.TryProcessConstraints(context, result.CombinedValues, out _, out _))
-                continue;
-            if (binder.BindValues(result.AcceptedValues) is not { } path)
-                return null;
-            paths.Add(PathString.FromUriComponent(path).Value ?? "/");
-        }
-        return paths;
+                (nameof(Invoices.GetInvoice), "GET") or
+                (nameof(Invoices.UpdateInvoice), "PUT") or
+                (nameof(Invoices.ArchiveInvoice), "DELETE") => ["invoices", Value("invoiceId")],
+                (nameof(Invoices.MarkInvoiceStatus), "POST") => ["invoices", Value("invoiceId"), "status"],
+                (nameof(Invoices.UnarchiveInvoice), "POST") => ["invoices", Value("invoiceId"), "unarchive"],
+                (nameof(Invoices.GetInvoicePaymentMethods), "GET") => ["invoices", Value("invoiceId"), "payment-methods"],
+                (nameof(Invoices.ActivateInvoicePaymentMethod), "POST") => ["invoices", Value("invoiceId"), "payment-methods", Value("paymentMethod"), "activate"],
+                (nameof(Invoices.RefundInvoice), "POST") => ["invoices", Value("invoiceId"), "refund"],
+                (nameof(Invoices.GetInvoiceRefundTriggerData), "GET") => ["invoices", Value("invoiceId"), "refund", Value("paymentMethodId")],
+                _ => null
+            },
+            var type when type == typeof(PaymentRequests) => operation switch
+            {
+                (nameof(PaymentRequests.GetPaymentRequest), "GET") or
+                (nameof(PaymentRequests.CreateOrUpdatePaymentRequest), "PUT") or
+                (nameof(PaymentRequests.ArchivePaymentRequest), "DELETE") => ["payment-requests", Value("paymentRequestId")],
+                (nameof(PaymentRequests.PayPaymentRequest), "POST") => ["payment-requests", Value("paymentRequestId"), "pay"],
+                _ => null
+            },
+            var type when type == typeof(PullPayments) => operation switch
+            {
+                (nameof(PullPayments.ArchivePullPayment), "DELETE") => ["pull-payments", Value("pullPaymentId")],
+                (nameof(PullPayments.GetStorePayout), "GET") or
+                (nameof(PullPayments.ApprovePayout), "POST") or
+                (nameof(PullPayments.CancelPayout), "DELETE") => ["payouts", Value("payoutId")],
+                (nameof(PullPayments.MarkPayoutPaid), "POST") => ["payouts", Value("payoutId"), "mark-paid"],
+                (nameof(PullPayments.MarkPayout), "POST") => ["payouts", Value("payoutId"), "mark"],
+                _ => null
+            },
+            var type when type == typeof(Webhooks) => operation switch
+            {
+                (nameof(Webhooks.ListWebhooks), "GET") when Value("webhookId") is not null => ["webhooks", Value("webhookId")],
+                (nameof(Webhooks.UpdateWebhook), "PUT") or
+                (nameof(Webhooks.DeleteWebhook), "DELETE") => ["webhooks", Value("webhookId")],
+                (nameof(Webhooks.ListDeliveries), "GET") => Value("deliveryId") is { } deliveryId
+                    ? ["webhooks", Value("webhookId"), "deliveries", deliveryId]
+                    : ["webhooks", Value("webhookId"), "deliveries"],
+                (nameof(Webhooks.RedeliverWebhook), "POST") => ["webhooks", Value("webhookId"), "deliveries", Value("deliveryId"), "redeliver"],
+                (nameof(Webhooks.GetDeliveryRequest), "GET") => ["webhooks", Value("webhookId"), "deliveries", Value("deliveryId"), "request"],
+                _ => null
+            },
+            var type when type == typeof(Rates) => operation switch
+            {
+                (nameof(Rates.GetStoreRateConfiguration), "GET") or
+                (nameof(Rates.UpdateStoreRateConfiguration), "PUT") => ["rates", "configuration"],
+                _ => null
+            },
+            _ => null
+        };
+        if (segments is null)
+            return paths;
+        if (segments.Any(string.IsNullOrEmpty) ||
+            // Resolve the owner even when storeId is supplied, so it cannot name a different store.
+            await routeStoreResolver.Resolve(context.GetRouteData()) is not RouteStoreResolver.Resolution.Resolved resolved)
+            return null;
+        // Match decoded paths, just like Request.Path, rather than URL-encoding route values.
+        var resourcePath = string.Join('/', segments);
+        var storePath = $"/api/v1/stores/{resolved.StoreId}/{resourcePath}";
+        return controller == typeof(Rates)
+            ? [paths[0], storePath, $"{storePath}/primary"]
+            : [paths[0], $"/api/v1/{resourcePath}", storePath];
     }
-
-    private static bool IsStoreId(string name) => name.Equals("storeId", StringComparison.OrdinalIgnoreCase);
-
-    private static HashSet<string> ResourceParameters(RouteEndpoint endpoint)
-        => endpoint.RoutePattern.Parameters.Select(parameter => parameter.Name)
-            .Where(name => !IsStoreId(name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 }

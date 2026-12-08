@@ -56,11 +56,23 @@ public class APIKeyPathPolicyTests
     [InlineData("put")]
     [InlineData("pAtCh")]
     [InlineData("delete")]
+    public void RequestMethodsAreMatchedCaseInsensitively(string method)
+    {
+        Assert.True(APIKeyPathPolicy.TryParse("ALLOW POST,PUT,PATCH,DELETE /api/v1/**\nDEFAULT DENY", out var allowPolicy, out _));
+        Assert.True(allowPolicy.Allows(method, "/api/v1/invoices"));
+        Assert.True(APIKeyPathPolicy.TryParse("DENY POST,PUT,PATCH,DELETE /api/v1/**\nDEFAULT ALLOW", out var denyPolicy, out _));
+        Assert.False(denyPolicy.Allows(method, "/api/v1/invoices"));
+        Assert.True(denyPolicy.Allows(method, "/other"));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData(null)]
     [InlineData("POST ")]
     [InlineData("PÖST")]
-    public void NonUppercaseMethodsFailClosed(string method)
+    [InlineData("poſt")]
+    [InlineData("GET\n")]
+    public void MalformedMethodsFailClosed(string method)
     {
         foreach (var fallback in new[] { "DEFAULT ALLOW", "ALLOW * /**\nDEFAULT DENY" })
         {
@@ -75,6 +87,8 @@ public class APIKeyPathPolicyTests
     [InlineData("post", false)]
     [InlineData("PoSt", false)]
     [InlineData("GET", true)]
+    [InlineData("get", true)]
+    [InlineData("gEt", true)]
     public void RequestMethodsCannotBypassMethodSpecificDeny(string method, bool allowed)
     {
         Assert.True(APIKeyPathPolicy.TryParse("DENY POST /api/v1/**\nDEFAULT ALLOW", out var policy, out _));

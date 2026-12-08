@@ -7,6 +7,7 @@ using BTCPayServer.Plugins.Emails.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
+using NicolasDorier.RateLimits;
 
 namespace BTCPayServer.Plugins.Emails.Controllers;
 
@@ -17,8 +18,9 @@ public class UIServerEmailController(
     EmailSenderFactory emailSenderFactory,
     PoliciesSettings policiesSettings,
     SettingsRepository settingsRepository,
-    IStringLocalizer stringLocalizer
-    ) : UIEmailControllerBase(stringLocalizer)
+    IStringLocalizer stringLocalizer,
+    IRateLimitService rateLimitService
+    ) : UIEmailControllerBase(stringLocalizer, rateLimitService)
 {
     protected override async Task<EmailSettings> GetEmailSettings(Context ctx)
         => await emailSenderFactory.GetSettings() ?? new EmailSettings();

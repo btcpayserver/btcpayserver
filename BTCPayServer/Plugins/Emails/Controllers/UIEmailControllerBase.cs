@@ -12,10 +12,11 @@ using Microsoft.Extensions.Localization;
 using MailKit;
 using MailKit.Net.Smtp;
 using MimeKit;
+using NicolasDorier.RateLimits;
 
 namespace BTCPayServer.Plugins.Emails.Controllers;
 
-public abstract class UIEmailControllerBase(IStringLocalizer stringLocalizer) : Controller
+public abstract class UIEmailControllerBase(IStringLocalizer stringLocalizer, IRateLimitService rateLimitService) : Controller
 {
     public IStringLocalizer StringLocalizer { get; } = stringLocalizer;
 
@@ -47,6 +48,10 @@ public abstract class UIEmailControllerBase(IStringLocalizer stringLocalizer) : 
     {
         if (command == "Test")
         {
+            if (HttpContext.Connection.RemoteIpAddress is { } addr &&
+                !await rateLimitService.Throttle(ZoneLimits.SmtpTest, addr.ToString(), HttpContext.RequestAborted))
+                return new TooManyRequestsResult(ZoneLimits.SmtpTest);
+
             try
             {
                 if (model.PasswordSet)

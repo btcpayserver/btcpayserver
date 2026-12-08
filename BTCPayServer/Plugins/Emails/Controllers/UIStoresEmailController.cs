@@ -9,6 +9,7 @@ using MailKit.Net.Smtp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
+using NicolasDorier.RateLimits;
 
 namespace BTCPayServer.Plugins.Emails.Controllers;
 
@@ -19,7 +20,8 @@ namespace BTCPayServer.Plugins.Emails.Controllers;
 public class UIStoresEmailController(
     EmailSenderFactory emailSenderFactory,
     StoreRepository storeRepository,
-    IStringLocalizer stringLocalizer) : UIEmailControllerBase(stringLocalizer)
+    IStringLocalizer stringLocalizer,
+    IRateLimitService rateLimitService) : UIEmailControllerBase(stringLocalizer, rateLimitService)
 {
     private async Task<Context> CreateContext(string storeId)
     {

@@ -310,6 +310,7 @@ namespace BTCPayServer.Hosting
                 rateLimits.SetZone($"zone={ZoneLimits.PublicInvoices} rate=1000r/min burst=100 nodelay");
                 rateLimits.SetZone($"zone={ZoneLimits.Register} rate=1000r/min burst=100 nodelay");
                 rateLimits.SetZone($"zone={ZoneLimits.ForgotPassword} rate=5r/d burst=3 nodelay");
+                rateLimits.SetZone($"zone={ZoneLimits.SmtpTest} rate=1000r/min burst=100 nodelay");
             }
             else
             {
@@ -317,6 +318,7 @@ namespace BTCPayServer.Hosting
                 rateLimits.SetZone($"zone={ZoneLimits.PublicInvoices} rate=4r/min burst=10 delay=3");
                 rateLimits.SetZone($"zone={ZoneLimits.Register} rate=2r/min burst=2 nodelay");
                 rateLimits.SetZone($"zone={ZoneLimits.ForgotPassword} rate=5r/d burst=5 nodelay");
+                rateLimits.SetZone($"zone={ZoneLimits.SmtpTest} rate=5r/min burst=3 nodelay");
             }
 
             // HACK: blazor server js hard code some path, making it works only on root path. This fix it.

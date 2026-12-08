@@ -33,18 +33,19 @@ namespace BTCPayServer.Services.Apps
 
         public async Task ListenToCrowdfundApp(string appId)
         {
-            var app = await _appService.GetApp(appId, CrowdfundAppType.AppType);
-            if (app is null || !app.GetSettings<CrowdfundSettings>().Enabled)
-                return;
-
             if (Context.Items.ContainsKey("app"))
             {
                 await Groups.RemoveFromGroupAsync(Context.ConnectionId, Context.Items["app"].ToString());
                 Context.Items.Remove("app");
             }
             Context.Items.Add("app", appId);
+            var app = await _appService.GetApp(appId, CrowdfundAppType.AppType);
+            if (app is null || !app.GetSettings<CrowdfundSettings>().Enabled)
+                return;
+
             await Groups.AddToGroupAsync(Context.ConnectionId, appId);
         }
+
 
         public async Task CreateInvoice(ContributeToCrowdfund model)
         {

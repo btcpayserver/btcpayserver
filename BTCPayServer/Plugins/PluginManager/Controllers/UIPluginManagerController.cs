@@ -7,12 +7,15 @@ using BTCPayServer.Abstractions.Contracts;
 using BTCPayServer.Abstractions.Extensions;
 using BTCPayServer.Abstractions.Models;
 using BTCPayServer.Client;
+using BTCPayServer.Logging;
 using BTCPayServer.Plugins.PluginManagement.Models;
 using BTCPayServer.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging;
 using static BTCPayServer.Plugins.PluginService;
 
 namespace BTCPayServer.Plugins.PluginManagement.Controllers;
@@ -81,6 +84,19 @@ public class UIPluginManagerController(
             pluginService.GetShortBtcpayVersion(),
             policiesSettings.PluginPreReleases);
         return PartialView("_SelectedPluginPanel", model);
+    }
+
+    [HttpPost("restart")]
+    public IActionResult Restart(
+        [FromServices] IHostApplicationLifetime applicationLifetime,
+        [FromServices] Logs logs,
+        [FromForm] bool fromDirectory = false)
+    {
+        TempData[WellKnownTempData.SuccessMessage] =
+            stringLocalizer["BTCPay will restart momentarily."].Value;
+        logs.PayServer.LogInformation("A soft restart has been requested");
+        _ = Task.Delay(3000).ContinueWith(_ => applicationLifetime.StopApplication());
+        return RedirectToAction(fromDirectory ? nameof(PluginDirectory) : nameof(ListPlugins));
     }
 
     [HttpPost("uninstall-all")]

@@ -38,8 +38,8 @@
     {
         <div class="alert alert-info mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
             <span text-translate="true">You need to restart BTCPay Server for the pending plugin changes to take effect.</span>
-            <form method="post" asp-area="@MaintenancePlugin.Area" asp-controller="UIMaintenance" asp-action="Maintenance">
-                <button type="submit" name="command" value="soft-restart" class="btn btn-info text-nowrap" text-translate="true">Restart now</button>
+            <form method="post" asp-action="Restart">
+                <button type="submit" class="btn btn-info text-nowrap" text-translate="true">Restart now</button>
             </form>
         </div>
     }

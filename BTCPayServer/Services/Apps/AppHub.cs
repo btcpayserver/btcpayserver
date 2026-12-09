@@ -1,10 +1,13 @@
 using System;
 using System.Threading.Tasks;
 using BTCPayServer.Abstractions.Extensions;
+using BTCPayServer.Data;
+using BTCPayServer.Plugins.Crowdfund;
 using BTCPayServer.Plugins.Crowdfund.Controllers;
 using BTCPayServer.Plugins.Crowdfund.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.SignalR;
@@ -20,10 +23,12 @@ namespace BTCPayServer.Services.Apps
         public const string InvoiceError = "InvoiceError";
 
         private readonly UICrowdfundController _crowdfundController;
+        private readonly AppService _appService;
 
-        public AppHub(UICrowdfundController crowdfundController)
+        public AppHub(UICrowdfundController crowdfundController, AppService appService)
         {
             _crowdfundController = crowdfundController;
+            _appService = appService;
         }
 
         public async Task ListenToCrowdfundApp(string appId)
@@ -34,8 +39,13 @@ namespace BTCPayServer.Services.Apps
                 Context.Items.Remove("app");
             }
             Context.Items.Add("app", appId);
+            var app = await _appService.GetApp(appId, CrowdfundAppType.AppType);
+            if (app is null || !app.GetSettings<CrowdfundSettings>().Enabled)
+                return;
+
             await Groups.AddToGroupAsync(Context.ConnectionId, appId);
         }
+
 
         public async Task CreateInvoice(ContributeToCrowdfund model)
         {

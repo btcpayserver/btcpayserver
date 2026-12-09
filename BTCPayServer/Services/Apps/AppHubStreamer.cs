@@ -4,6 +4,7 @@ using BTCPayServer.Controllers;
 using BTCPayServer.Events;
 using BTCPayServer.HostedServices;
 using BTCPayServer.Logging;
+using BTCPayServer.Plugins.Crowdfund;
 using Microsoft.AspNetCore.SignalR;
 
 namespace BTCPayServer.Services.Apps
@@ -37,6 +38,9 @@ namespace BTCPayServer.Services.Apps
             {
                 foreach (var appId in AppService.GetAppInternalTags(invoiceEvent.Invoice))
                 {
+                    if (!await IsPublicCrowdfund(appId))
+                        continue;
+
                     if (invoiceEvent.Name == InvoiceEvent.ReceivedPayment)
                     {
                         await _HubContext.Clients.Group(appId).SendCoreAsync(AppHub.PaymentReceived, new object[]
@@ -50,7 +54,7 @@ namespace BTCPayServer.Services.Apps
                     await InfoUpdated(appId);
                 }
             }
-            else if (evt is UIAppsController.AppUpdated app)
+            else if (evt is UIAppsController.AppUpdated app && await IsPublicCrowdfund(app.AppId))
             {
                 await InfoUpdated(app.AppId);
             }
@@ -60,6 +64,12 @@ namespace BTCPayServer.Services.Apps
         {
             var info = await _appService.GetInfo(appId);
             await _HubContext.Clients.Group(appId).SendCoreAsync(AppHub.InfoUpdated, new object[] { info });
+        }
+
+        private async Task<bool> IsPublicCrowdfund(string appId)
+        {
+            var app = await _appService.GetApp(appId, CrowdfundAppType.AppType);
+            return app?.GetSettings<CrowdfundSettings>().Enabled is true;
         }
     }
 }

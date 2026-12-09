@@ -12,6 +12,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Playwright;
 using Newtonsoft.Json;
 using Xunit;
@@ -217,6 +218,35 @@ public class PluginManagerPlaywrightTests(ITestOutputHelper helper) : UnitTestBa
             "() => [document.documentElement.clientWidth, document.documentElement.scrollWidth]");
         Assert.True(pageWidths[1] <= pageWidths[0],
             $"The installed plugins page overflowed horizontally ({pageWidths[1]}px > {pageWidths[0]}px).");
+    }
+
+    [Theory]
+    [InlineData("/server/plugins")]
+    [InlineData("/server/plugins/directory")]
+    public async Task RestartsFromPluginPage(string pagePath)
+    {
+        await using var s = CreatePlaywrightTester(newDb: true);
+        s.Server.UseTestSpecificPluginDirectory();
+        await s.StartAsync();
+        await s.RegisterNewUser(true);
+        await s.SkipWizard();
+
+        var maintenance = await s.Page.APIRequest.GetAsync(s.Link("/server/maintenance"));
+        Assert.Equal(404, maintenance.Status);
+
+        PluginManager.QueueCommands(s.Server.PayTester.PluginDir, ("delete", "RestartFixture"));
+        await s.Page.RouteAsync(url => !url.StartsWith(s.ServerUri.AbsoluteUri, StringComparison.Ordinal),
+            route => route.AbortAsync());
+        await s.GoToUrl(pagePath);
+
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lifetime = s.Server.PayTester.GetService<IHostApplicationLifetime>();
+        using var registration = lifetime.ApplicationStopping.Register(() => stopped.TrySetResult());
+
+        await s.Page.GetByRole(AriaRole.Button, new() { Name = "Restart now", Exact = true }).ClickAsync();
+        await Expect(s.Page.GetByText("BTCPay will restart momentarily.", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(s.Page).ToHaveURLAsync(s.Link(pagePath));
+        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(15));
     }
 
     private static async Task InstallCrashPlugin(

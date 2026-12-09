@@ -4,7 +4,8 @@
 
 Server administrators can select a server-wide language for the BTCPay Server
 interface. This affects the backend and shared account pages, including sign-in
-pages. Checkout language settings are separate.
+pages. Customer-facing pages, including invoice checkout, use the store's
+**Storefront language** setting.
 
 Missing translations use built-in English and plugin defaults. Local corrections
 to English do not affect other dictionaries. Not every interface string is
@@ -44,9 +45,9 @@ languages are welcome, see the contributor guide linked at the end of this page.
 The server language is only the default. Each user can pick their own language
 for the administration pages with **User Language** on their account page.
 
-Store owners can set the language of their public pages, such as Point of Sale,
-Crowdfund and payment request pages, with **Storefront language** under
-**Store Settings > General**. The invoice checkout keeps its own language setting.
+Store owners can set the language of their public pages, including invoice
+checkout, Point of Sale, Crowdfund and payment request pages, with
+**Storefront language** under **Store Settings > General**.
 
 Both lists only show languages installed on this server, so install a pack first
 if the one you need is missing.

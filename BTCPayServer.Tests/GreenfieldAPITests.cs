@@ -2418,6 +2418,20 @@ namespace BTCPayServer.Tests
                 CustomCurrency = "BTC"
             });
             Assert.True(pp.AutoApproveClaims);
+            var customBtcRefundId = pp.Id;
+
+            // the subtracted percentage is rounded to the custom currency, not to the payment method
+            pp = await client.RefundInvoice(invoice.Id, new RefundInvoiceRequest()
+            {
+                PayoutMethodId = method.PaymentMethodId,
+                RefundVariant = RefundVariant.Custom,
+                CustomAmount = 69420,
+                CustomCurrency = "JPY",
+                SubtractPercentage = 33
+            });
+            Assert.Equal("JPY", pp.Currency);
+            Assert.Equal(46511m, pp.Amount);
+            await client.ArchivePullPayment(customBtcRefundId);
 
             // test subtract percentage
             validationError = await AssertValidationError(new[] { "SubtractPercentage" }, async () =>

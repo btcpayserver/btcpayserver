@@ -603,6 +603,22 @@ namespace BTCPayServer.Services.Stores
                 .ToArrayAsync();
         }
 
+        public async Task<WebhookDeliveryData[]> GetWebhookDeliverySummaries(string storeId, string webhookId, int count)
+        {
+            ArgumentNullException.ThrowIfNull(webhookId);
+            ArgumentNullException.ThrowIfNull(storeId);
+            await using var ctx = _ContextFactory.CreateContext();
+            return await ctx.WebhookDeliveries.FromSqlInterpolated($"""
+                SELECT wd."Id", wd."WebhookId", wd."Timestamp", wd."DeliveryTime", wd."Pruned",
+                       wd."Blob" - 'request' AS "Blob"
+                FROM "WebhookDeliveries" wd
+                JOIN "StoreWebhooks" sw ON sw."WebhookId" = wd."WebhookId"
+                WHERE sw."StoreId" = {storeId} AND sw."WebhookId" = {webhookId}
+                ORDER BY wd."Timestamp" DESC
+                LIMIT {count}
+                """).AsNoTracking().ToArrayAsync();
+        }
+
         public async Task<string> CreateWebhook(string storeId, WebhookBlob blob)
         {
             ArgumentNullException.ThrowIfNull(storeId);

@@ -44,7 +44,7 @@
     <PackageReference Include="Microsoft.Playwright" Version="1.65.2" />
     <PackageReference Include="Microsoft.Testing.Extensions.GitHubActionsReport" Version="2.5.3" />
     <PackageReference Include="Newtonsoft.Json.Schema" Version="4.0.2" />
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="10.0.16" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <PackageReference Include="YamlDotNet" Version="18.1.1" />
   </ItemGroup>

@@ -1844,6 +1844,50 @@ namespace BTCPayServer.Tests
             Assert.Equal("proof.com", savedLink);
         }
 
+
+        [Fact(Timeout = TestTimeout)]
+        [Trait("Integration", "Integration")]
+        public async Task MalformedPayoutProofDoesNotBreakProofParsing()
+        {
+            using var tester = CreateServerTester();
+            await tester.StartAsync();
+            var acc = tester.NewAccount();
+            await acc.RegisterAsync();
+            await acc.CreateStoreAsync();
+            var storeId = (await acc.RegisterDerivationSchemeAsync("BTC", importKeysToNBX: true)).StoreId;
+            var client = await acc.CreateClient();
+            var address = await tester.ExplorerNode.GetNewAddressAsync();
+            var payout = await client.CreatePayout(storeId, new CreatePayoutThroughStoreRequest()
+            {
+                Approved = true,
+                PayoutMethodId = "BTC",
+                Amount = 0.0001m,
+                Destination = address.ToString()
+            });
+
+            await client.MarkPayout(payout.Id, new MarkPayoutRequest()
+            {
+                State = PayoutState.InProgress,
+                PaymentProof = JObject.Parse("{\"proofType\":\"ManualPayoutProof\",\"link\":{\"not\":\"a string\"}}")
+            });
+
+            Data.PayoutData stored;
+            await using (var ctx = tester.PayTester.GetService<ApplicationDbContextFactory>().CreateContext())
+            {
+                stored = await ctx.Payouts.SingleAsync(p => p.Id == payout.Id);
+            }
+
+            var handlers = tester.PayTester.GetService<Payouts.PayoutMethodHandlerDictionary>();
+            var chainHandler = handlers.TryGet(Payouts.PayoutTypes.CHAIN.GetPayoutMethodId("BTC"));
+            var lnHandler = handlers.TryGet(Payouts.PayoutTypes.LN.GetPayoutMethodId("BTC"));
+            Assert.NotNull(chainHandler);
+            Assert.NotNull(lnHandler);
+            Assert.Null(chainHandler.ParseProof(stored));
+            Assert.Null(lnHandler.ParseProof(stored));
+            payout = await client.GetStorePayout(payout.Id);
+            Assert.Equal(PayoutState.InProgress, payout.State);
+        }
+
         private DateTimeOffset RoundSeconds(DateTimeOffset dateTimeOffset)
             => TestUtils.RoundSeconds(dateTimeOffset);
 

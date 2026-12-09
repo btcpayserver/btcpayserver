@@ -123,18 +123,23 @@ public class BitcoinLikePayoutHandler : IPayoutHandler, IHasNetwork
         var payoutMethodId = payout.GetPayoutMethodId();
         if (payoutMethodId is null)
             return null;
-        ParseProofType(payout.Proof, out var raw, out var proofType);
-        if (proofType == PayoutTransactionOnChainBlob.Type)
-        {
 
-            var res = raw.ToObject<PayoutTransactionOnChainBlob>(
-                JsonSerializer.Create(_jsonSerializerSettings.GetSerializer(payoutMethodId)));
-            if (res == null)
-                return null;
-            res.LinkTemplate = _transactionLinkProviders.GetBlockExplorerLink(PaymentTypes.CHAIN.GetPaymentMethodId(Network.CryptoCode));
-            return res;
+        try
+        {
+            ParseProofType(payout.Proof, out var raw, out var proofType);
+            if (proofType == PayoutTransactionOnChainBlob.Type)
+            {
+
+                var res = raw.ToObject<PayoutTransactionOnChainBlob>(
+                    JsonSerializer.Create(_jsonSerializerSettings.GetSerializer(payoutMethodId)));
+                if (res == null)
+                    return null;
+                res.LinkTemplate = _transactionLinkProviders.GetBlockExplorerLink(PaymentTypes.CHAIN.GetPaymentMethodId(Network.CryptoCode));
+                return res;
+            }
+            return raw.ToObject<ManualPayoutProof>();
         }
-        return raw.ToObject<ManualPayoutProof>();
+        catch (Exception) { return null; }
     }
 
     public static void ParseProofType(string proof, out JObject obj, out string type)
@@ -324,34 +329,44 @@ public class BitcoinLikePayoutHandler : IPayoutHandler, IHasNetwork
         try
         {
             await using var ctx = _dbContextFactory.CreateContext();
+            var payoutMethodId = PayoutMethodId.ToString();
             var payouts = await ctx.Payouts
                 .Include(p => p.PullPaymentData)
                 .Where(p => p.State == PayoutState.InProgress)
+                .Where(p => p.PayoutMethodId == payoutMethodId)
                 .ToListAsync();
             List<PayoutData> updatedPayouts = new List<PayoutData>();
             foreach (var payout in payouts)
             {
-                var proof = ParseProof(payout) as PayoutTransactionOnChainBlob;
-                var payoutBlob = payout.GetBlob(this._jsonSerializerSettings);
-                if (proof?.Accounted is not true)
-                    continue;
-                foreach (var txid in proof.Candidates.ToList())
+                try
                 {
-                    var explorer = _explorerClientProvider.GetExplorerClient(Network.CryptoCode);
-                    var tx = await explorer.GetTransactionAsync(txid);
-                    if (tx is null)
+                    var proof = ParseProof(payout) as PayoutTransactionOnChainBlob;
+                    var payoutBlob = payout.GetBlob(this._jsonSerializerSettings);
+                    if (proof?.Accounted is not true)
                         continue;
-                    if (tx.Confirmations >= payoutBlob.MinimumConfirmation)
+
+                    foreach (var txid in proof.Candidates.ToList())
                     {
-                        payout.State = PayoutState.Completed;
-                        proof.TransactionId = tx.TransactionHash;
-                        updatedPayouts.Add(payout);
-                        break;
+                        var explorer = _explorerClientProvider.GetExplorerClient(Network.CryptoCode);
+                        var tx = await explorer.GetTransactionAsync(txid);
+                        if (tx is null)
+                            continue;
+                        if (tx.Confirmations >= payoutBlob.MinimumConfirmation)
+                        {
+                            payout.State = PayoutState.Completed;
+                            proof.TransactionId = tx.TransactionHash;
+                            updatedPayouts.Add(payout);
+                            break;
+                        }
                     }
+                    if (payout.State == PayoutState.Completed)
+                        proof.Candidates = null;
+                    SetProofBlob(payout, proof);
                 }
-                if (payout.State == PayoutState.Completed)
-                    proof.Candidates = null;
-                SetProofBlob(payout, proof);
+                catch (Exception ex)
+                {
+                    Logs.PayServer.LogWarning(ex, "Error while updating in-progress payout {PayoutId}", payout.Id);
+                }
             }
 
             await ctx.SaveChangesAsync();

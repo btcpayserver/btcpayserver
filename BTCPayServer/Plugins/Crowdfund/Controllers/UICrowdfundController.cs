@@ -100,7 +100,7 @@ namespace BTCPayServer.Plugins.Crowdfund.Controllers
         [Storefront]
         public async Task<IActionResult> ContributeToCrowdfund(string appId, ContributeToCrowdfund request, string formResponse = null, CancellationToken cancellationToken = default)
         {
-            // Throttled here rather than with a filter, as AppHub.CreateInvoice and CrowdfundFormSubmit call this action directly
+            // Throttled here rather than with a filter, as CrowdfundHub.CreateInvoice and CrowdfundFormSubmit call this action directly
             if (await Throttle(cancellationToken))
                 return new TooManyRequestsResult(ZoneLimits.PublicInvoices);
 
@@ -628,7 +628,7 @@ namespace BTCPayServer.Plugins.Crowdfund.Controllers
             if (info is not null)
             {
                 info.StoreBranding = await StoreBrandingViewModel.CreateAsync(Request, uriResolver, app1.StoreData.GetStoreBlob());
-                info.HubPath = AppHub.GetHubPath(Request);
+                info.HubPath = CrowdfundHub.GetHubPath(Request);
                 info.SimpleDisplay = Request.Query.ContainsKey("simple");
             }
             return info;

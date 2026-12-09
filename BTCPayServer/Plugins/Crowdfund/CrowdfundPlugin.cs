@@ -16,9 +16,11 @@ using BTCPayServer.Services;
 using BTCPayServer.Services.Apps;
 using BTCPayServer.Services.Invoices;
 using BTCPayServer.Services.Rates;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using static BTCPayServer.Plugins.Crowdfund.Models.ViewCrowdfundViewModel.CrowdfundInfo;
 
@@ -36,8 +38,14 @@ namespace BTCPayServer.Plugins.Crowdfund
             services.AddUIExtension("header-nav", "/Plugins/Crowdfund/Views/NavExtension.cshtml");
             services.AddSingleton<CrowdfundAppType>();
             services.AddSingleton<AppBaseType, CrowdfundAppType>();
+            services.AddSingleton<IHostedService, CrowdfundHubStreamer>();
 
             base.Execute(services);
+        }
+
+        public override void Execute(IApplicationBuilder applicationBuilder, IServiceProvider applicationBuilderApplicationServices)
+        {
+            applicationBuilder.UseEndpoints(CrowdfundHub.Register);
         }
     }
 

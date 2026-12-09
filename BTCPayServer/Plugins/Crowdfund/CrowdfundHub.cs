@@ -1,21 +1,19 @@
 using System;
 using System.Threading.Tasks;
 using BTCPayServer.Abstractions.Extensions;
-using BTCPayServer.Data;
-using BTCPayServer.Plugins.Crowdfund;
 using BTCPayServer.Plugins.Crowdfund.Controllers;
 using BTCPayServer.Plugins.Crowdfund.Models;
+using BTCPayServer.Services.Apps;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.SignalR;
 using NicolasDorier.RateLimits;
 
-namespace BTCPayServer.Services.Apps
+namespace BTCPayServer.Plugins.Crowdfund
 {
-    public class AppHub : Hub
+    public class CrowdfundHub : Hub
     {
         public const string InvoiceCreated = "InvoiceCreated";
         public const string PaymentReceived = "PaymentReceived";
@@ -25,7 +23,7 @@ namespace BTCPayServer.Services.Apps
         private readonly UICrowdfundController _crowdfundController;
         private readonly AppService _appService;
 
-        public AppHub(UICrowdfundController crowdfundController, AppService appService)
+        public CrowdfundHub(UICrowdfundController crowdfundController, AppService appService)
         {
             _crowdfundController = crowdfundController;
             _appService = appService;
@@ -85,7 +83,7 @@ namespace BTCPayServer.Services.Apps
 
         public static void Register(IEndpointRouteBuilder route)
         {
-            route.MapHub<AppHub>("/apps/hub");
+            route.MapHub<CrowdfundHub>("/apps/hub");
         }
     }
 }

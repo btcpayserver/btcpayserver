@@ -14,7 +14,6 @@ using BTCPayServer.PaymentRequest;
 using BTCPayServer.Plugins;
 using BTCPayServer.Security;
 using BTCPayServer.Services;
-using BTCPayServer.Services.Apps;
 using BTCPayServer.Storage;
 using Fido2NetLib;
 using Microsoft.AspNetCore.Authentication;
@@ -400,7 +399,6 @@ namespace BTCPayServer.Hosting
 
             app.UseEndpoints(endpoints =>
             {
-                AppHub.Register(endpoints);
                 PaymentRequestHub.Register(endpoints);
                 if (!options.DisableUI)
                 {

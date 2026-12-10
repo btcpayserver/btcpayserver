@@ -4,7 +4,7 @@
     Layout = null;
 }
 
-<form method="post" asp-action="Refund" asp-route-invoiceId="@Context.GetRouteValue("invoiceId")" id="RefundForm">
+<form method="post" asp-action="Refund" asp-route-invoiceId="@Context.GetRouteValue("invoiceId")" id="RefundForm" class="refund-form">
     <input type="hidden" asp-for="RefundStep" value="@Model.RefundStep"/>
     <input type="hidden" asp-for="Title" value="@Model.Title"/>
     <input type="hidden" asp-for="RateThenText" value="@Model.RateThenText"/>
@@ -119,7 +119,7 @@
                 <div class="input-group">
                     <input asp-for="SubtractPercentage" type="number" step=".01" min="0" class="form-control" style="flex: 0 0 10ch;" />
                     <span class="input-group-text">%</span>
-                    <span class="input-group-text" id="SubtractPercentageResult" hidden></span>
+                    <span class="input-group-text refund-form__percentage-result" id="SubtractPercentageResult" hidden></span>
                 </div>
                 <span asp-validation-for="SubtractPercentage" class="text-danger w-100"></span>
             </div>

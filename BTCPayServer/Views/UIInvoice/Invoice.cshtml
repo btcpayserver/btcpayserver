@@ -1,4 +1,5 @@
 @using BTCPayServer.Client
+@inject BTCPayServer.Services.Rates.CurrencyNameTable CurrencyNameTable
 @model InvoiceDetailsModel
 @{
     ViewData.SetLayoutModel(new("Invoices", StringLocalizer["Invoice {0}", Model.Id]));
@@ -48,7 +49,11 @@
 }
 
 @section PageFootContent {
+    <script src="~/vendor/decimal.js/decimal.min.js" asp-append-version="true"></script>
     <script>
+        const currencyDivisibilities = @Safe.Json(CurrencyNameTable.Currencies.ToDictionary(c => c.Code.ToUpperInvariant(), c => c.Divisibility));
+        // Keep percentage calculations decimal and use the server's round-to-even policy.
+        const RefundDecimal = Decimal.clone({ precision: 60, rounding: Decimal.ROUND_HALF_EVEN });
         const handleRefundResponse = async response => {
             const modalBody = document.querySelector('#RefundModal .modal-body')
             if (response.ok && response.redirected) {
@@ -110,15 +115,15 @@
             const cryptoCode = $refundForm.querySelector('#CryptoCode').value;
             const customCurrency = $refundForm.querySelector('#CustomCurrency').value;
             const invoiceCurrency = $refundForm.querySelector('#InvoiceCurrency').value;
-            const customAmount = parseFloat($refundForm.querySelector('#CustomAmount').value);
-            const fiatAmount = parseFloat($refundForm.querySelector('#FiatAmount').value);
-            const overpaidAmount = parseFloat($refundForm.querySelector('#OverpaidAmount').value);
-            const cryptoAmountNow = parseFloat($refundForm.querySelector('#CryptoAmountNow').value);
-            const cryptoAmountThen = parseFloat($refundForm.querySelector('#CryptoAmountThen').value);
+            const customAmount = $refundForm.querySelector('#CustomAmount').value;
+            const fiatAmount = $refundForm.querySelector('#FiatAmount').value;
+            const overpaidAmount = $refundForm.querySelector('#OverpaidAmount').value;
+            const cryptoAmountNow = $refundForm.querySelector('#CryptoAmountNow').value;
+            const cryptoAmountThen = $refundForm.querySelector('#CryptoAmountThen').value;
             const cryptoDivisibility = parseInt($refundForm.querySelector('#CryptoDivisibility').value);
             const invoiceDivisibility = parseInt($refundForm.querySelector('#InvoiceDivisibility').value);
-            const percentage = parseFloat($refundForm.querySelector('#SubtractPercentage').value);
-            const isInvalid = isNaN(percentage);
+            const percentage = new RefundDecimal($refundForm.querySelector('#SubtractPercentage').value || NaN);
+            const isInvalid = !percentage.isFinite() || percentage.lt(0) || percentage.gt(100);
 
             let amount = null;
             let currency = cryptoCode;
@@ -141,17 +146,22 @@
                 case 'Custom':
                     amount = customAmount;
                     currency = customCurrency;
-                    divisibility = customCurrency === invoiceCurrency ? invoiceDivisibility : cryptoDivisibility;
+                    divisibility = customCurrency.toUpperCase() === cryptoCode.toUpperCase()
+                        ? cryptoDivisibility
+                        : currencyDivisibilities[customCurrency.toUpperCase()];
                     break;
             }
 
-            if (amount == null || isInvalid) {
+            if (amount == null || amount === '' || isInvalid || divisibility == null) {
                 $result.hidden = true;
                 return;
             }
 
-            const reduceByAmount = (amount * (percentage / 100));
-            const refundAmount = (amount - reduceByAmount).toFixed(divisibility);
+            const decimalAmount = new RefundDecimal(amount);
+            const reduceByAmount = decimalAmount.times(percentage.div(100));
+            const refundAmount = percentage.isZero()
+                ? decimalAmount.toFixed()
+                : decimalAmount.minus(reduceByAmount).toFixed(divisibility);
             $result.innerText = `= ${refundAmount} ${currency} refund`;
             $result.hidden = false;
         }

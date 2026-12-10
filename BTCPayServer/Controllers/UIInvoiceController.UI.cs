@@ -528,6 +528,9 @@ namespace BTCPayServer.Controllers
                                 return View("_RefundModal", model);
                             }
 
+                            ppDivisibility = string.Equals(model.CustomCurrency, paymentMethodCurrency, StringComparison.OrdinalIgnoreCase)
+                                ? paymentMethod.Divisibility
+                                : _CurrencyNameTable.GetCurrencyData(model.CustomCurrency, false).Divisibility;
                             createPullPayment.Currency = model.CustomCurrency;
                             createPullPayment.Amount = model.CustomAmount;
                             createPullPayment.AutoApproveClaims = authorizedForAutoApprove && paymentMethodCurrency == model.CustomCurrency;

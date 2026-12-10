@@ -2,7 +2,7 @@
 
 ## 2.5.0
 
-Read the [2.5.0 release announcement](https://blog.btcpayserver.org/btcpay-server-2-5-0/).
+You can also read the [2.5.0 release announcement](https://blog.btcpayserver.org/btcpay-server-2-5-0/).
 
 Since 2.4.7, we have closed **181 security advisory reports** covering BTCPay Server and BTCPayServer.Lightning.
 

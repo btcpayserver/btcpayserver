@@ -157,21 +157,39 @@ namespace BTCPayServer.Tests
         }
 
         [Fact]
-        public void LndTlsOptionsUseDedicatedClientOnlyWhenUnsafeConnectionsAreAllowed()
+        public async Task LndTlsOptionsUseDedicatedClientOnlyWhenUnsafeConnectionsAreAllowed()
         {
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            using var certificate = new CertificateRequest("CN=lnd", key, HashAlgorithmName.SHA256)
+                .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
+            using var server = new FakeServer();
+            await server.Start(certificate);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var httpClientFactory = new RecordingHttpClientFactory();
             var service = new LightningClientFactoryService(httpClientFactory,
                 [client => new LndConnectionStringHandler(client)], []);
             var network = CreateNetworkProvider(ChainName.Regtest).GetNetwork<BTCPayNetwork>("BTC");
-            var pinned = $"type=lnd-rest;server=https://lnd:8080/;macaroon=00;certthumbprint={new string('a', 64)}";
+            var connection = $"type=lnd-rest;server={server.ServerUri};macaroon=00;certthumbprint=";
+            var pinned = connection + Convert.ToHexString(SHA256.HashData(certificate.RawData));
 
             // Without unsafe connections the SSRF-protected client is kept, even with TLS options.
             Assert.IsType<LndClient>(service.Create(pinned, network, allowUnsafe: false));
             Assert.Equal(new[] { LightningClientFactoryService.SafeNamedClient }, httpClientFactory.Requested);
 
             httpClientFactory.Requested.Clear();
-            Assert.IsType<LndClient>(service.Create(pinned, network, allowUnsafe: true));
+            var client = service.Create(pinned, network, allowUnsafe: true);
+            Assert.IsType<LndClient>(client);
             Assert.Empty(httpClientFactory.Requested);
+
+            // Exercise the real TLS handshake: the matching pin accepts a self-signed, name-mismatched cert.
+            var infoTask = client.GetInfo(timeout.Token);
+            var request = await server.GetNextRequest(timeout.Token);
+            await request.Response.WriteAsync("{\"alias\":\"pinned-lnd\"}", timeout.Token);
+            server.Done();
+            Assert.Equal("pinned-lnd", (await infoTask).Alias);
+
+            var wrongPin = service.Create(connection + new string('a', 64), network, allowUnsafe: true);
+            await Assert.ThrowsAsync<HttpRequestException>(() => wrongPin.GetInfo(timeout.Token));
 
             Assert.IsType<LndClient>(service.Create("type=lnd-rest;server=https://lnd:8080/;macaroon=00", network, allowUnsafe: true));
             Assert.Equal(new[] { LightningClientFactoryService.NamedClient }, httpClientFactory.Requested);

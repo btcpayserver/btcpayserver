@@ -47,6 +47,54 @@ namespace BTCPayServer.Tests
     public class PlaywrightTests(ITestOutputHelper helper) : UnitTestBase(helper)
     {
 
+        [Theory]
+        [InlineData(false, "JPY", "69420", "33", "46511")]
+        [InlineData(true, "BTC", "0.00123456789", "10", "0.00111111110")]
+        public async Task CanCreateCustomRefundWithPercentage(bool lightning, string currency, string amount, string percentage, string expectedAmount)
+        {
+            await using var s = CreatePlaywrightTester();
+            s.Server.PayTester.DisableSSRFProtection = true;
+            if (lightning)
+                s.Server.ActivateLightning(LightningTestImplementation.LND);
+            await s.StartAsync();
+            await s.RegisterNewUser(true);
+            await s.CreateNewStore();
+            var account = s.AsTestAccount();
+            var client = await account.CreateClient();
+            if (lightning)
+                await account.RegisterLightningNodeAsync("BTC", LightningTestImplementation.LND);
+            else
+                await client.GenerateOnChainWallet(account.StoreId, "BTC", new GenerateOnChainWalletRequest());
+            await client.UpdateStoreRateConfiguration(account.StoreId, new StoreRateConfiguration
+            {
+                IsCustomScript = true,
+                EffectiveScript = "BTC_USD = 5000; BTC_JPY = 700000;"
+            });
+            var invoice = await client.CreateInvoice(account.StoreId, new CreateInvoiceRequest
+            {
+                Amount = 5000m,
+                Currency = "USD"
+            });
+            await client.MarkInvoiceStatus(invoice.Id, new MarkInvoiceStatusRequest { Status = InvoiceStatus.Settled });
+
+            await s.GoToInvoice(invoice.Id);
+            await s.Page.GetByRole(AriaRole.Link, new() { Name = "Issue Refund", Exact = true }).ClickAsync();
+            var form = s.Page.Locator(".refund-form");
+            await form.GetByLabel("Custom amount", new() { Exact = true }).CheckAsync();
+            await form.Locator("[name='CustomAmount']").FillAsync(amount);
+            await form.Locator("[name='CustomCurrency']").FillAsync(currency);
+            await form.Locator("[name='SubtractPercentage']").FillAsync(percentage);
+            await form.Locator("[name='SubtractPercentage']").PressAsync("Tab");
+            await Expect(form.Locator(".refund-form__percentage-result"))
+                .ToHaveTextAsync($"= {expectedAmount} {currency} refund");
+            await form.GetByRole(AriaRole.Button, new() { Name = "Create refund", Exact = true }).ClickAsync();
+            await Expect(s.Page).ToHaveURLAsync(new Regex(@"/pull-payments/[^/?]+$"));
+
+            var refund = await client.GetPullPayment(s.Page.Url.Split('/').Last());
+            Assert.Equal(currency, refund.Currency);
+            Assert.Equal(decimal.Parse(expectedAmount, CultureInfo.InvariantCulture), refund.Amount);
+        }
+
         [Fact]
         public async Task CanNavigateServerSettings()
         {

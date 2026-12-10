@@ -496,7 +496,9 @@ namespace BTCPayServer.Controllers.Greenfield
                         return this.CreateValidationError(ModelState);
                     }
 
-                    appliedDivisibility = _currencyNameTable.GetCurrencyData(request.CustomCurrency, false).Divisibility;
+                    appliedDivisibility = string.Equals(request.CustomCurrency, paymentPrompt.Currency, StringComparison.OrdinalIgnoreCase)
+                        ? paymentPrompt.Divisibility
+                        : _currencyNameTable.GetCurrencyData(request.CustomCurrency, false).Divisibility;
                     createPullPayment.Currency = request.CustomCurrency;
                     createPullPayment.Amount = request.CustomAmount.Value;
                     createPullPayment.AutoApproveClaims = paymentPrompt.Currency == request.CustomCurrency;

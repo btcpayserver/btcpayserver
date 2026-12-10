@@ -1,4 +1,5 @@
 @using BTCPayServer.Client
+@inject BTCPayServer.Services.Rates.CurrencyNameTable CurrencyNameTable
 @model InvoiceDetailsModel
 @{
     ViewData.SetLayoutModel(new("Invoices", StringLocalizer["Invoice {0}", Model.Id]));
@@ -49,6 +50,7 @@
 
 @section PageFootContent {
     <script>
+        const currencyDivisibilities = @Safe.Json(CurrencyNameTable.Currencies.ToDictionary(c => c.Code.ToUpperInvariant(), c => c.Divisibility));
         const handleRefundResponse = async response => {
             const modalBody = document.querySelector('#RefundModal .modal-body')
             if (response.ok && response.redirected) {
@@ -141,11 +143,13 @@
                 case 'Custom':
                     amount = customAmount;
                     currency = customCurrency;
-                    divisibility = customCurrency === invoiceCurrency ? invoiceDivisibility : cryptoDivisibility;
+                    divisibility = customCurrency.toUpperCase() === cryptoCode.toUpperCase()
+                        ? cryptoDivisibility
+                        : currencyDivisibilities[customCurrency.toUpperCase()];
                     break;
             }
 
-            if (amount == null || isInvalid) {
+            if (amount == null || isInvalid || divisibility == null) {
                 $result.hidden = true;
                 return;
             }

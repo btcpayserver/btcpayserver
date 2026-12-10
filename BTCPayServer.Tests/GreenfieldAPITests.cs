@@ -2244,6 +2244,39 @@ namespace BTCPayServer.Tests
             });
         }
 
+        [Theory(Timeout = TestTimeout)]
+        [InlineData("BTC")]
+        [InlineData("btc")]
+        [Trait("Integration", "Integration")]
+        [Trait("Lightning", "Lightning")]
+        public async Task CanRefundCustomLightningAmount(string currency)
+        {
+            using var tester = CreateServerTester();
+            tester.PayTester.DisableSSRFProtection = true;
+            tester.ActivateLightning(LightningTestImplementation.LND);
+            await tester.StartAsync();
+            var user = tester.NewAccount();
+            await user.GrantAccessAsync(true);
+            await user.RegisterLightningNodeAsync("BTC", LightningTestImplementation.LND);
+            var client = await user.CreateClient();
+            var invoice = await client.CreateInvoice(user.StoreId, new CreateInvoiceRequest
+            {
+                Amount = 5000m,
+                Currency = "USD"
+            });
+            await client.MarkInvoiceStatus(invoice.Id, new MarkInvoiceStatusRequest { Status = InvoiceStatus.Settled });
+
+            var refund = await client.RefundInvoice(invoice.Id, new RefundInvoiceRequest
+            {
+                PayoutMethods = ["BTC-LN"],
+                RefundVariant = RefundVariant.Custom,
+                CustomAmount = 0.00123456789m,
+                CustomCurrency = currency,
+                SubtractPercentage = 10
+            });
+            Assert.Equal(0.00111111110m, refund.Amount);
+        }
+
         [Fact(Timeout = TestTimeout)]
         [Trait("Integration", "Integration")]
         public async Task CanRefundInvoice()

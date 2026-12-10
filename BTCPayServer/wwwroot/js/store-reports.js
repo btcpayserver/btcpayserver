@@ -48,13 +48,15 @@ srv.applySort = function () {
     }
     if (!fieldView)
         return;
-    const sortType = fieldView.sortBy === "desc" ? 1 : -1;
+    const sortType = fieldView.sortBy === "desc" ? -1 : 1;
+    const isAmount = this.result.fields[fieldIndex].type === "amount";
     srv.result.data.sort(function (a, b) {
         const aVal = a[fieldIndex];
         const bVal = b[fieldIndex];
         if (aVal === bVal) return 0;
         if (aVal === null) return 1 * sortType;
         if (bVal === null) return -1 * sortType;
+        if (isAmount) return new Decimal(aVal.v).comparedTo(bVal.v) * sortType;
         if (aVal > bVal) return 1 * sortType;
         return -1 * sortType;
     });

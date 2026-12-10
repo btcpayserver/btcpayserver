@@ -25,6 +25,7 @@ using BTCPayServer.Data.Subscriptions;
 using BTCPayServer.HostedServices;
 using BTCPayServer.Hosting;
 using BTCPayServer.JsonConverters;
+using BTCPayServer.Lightning.LND;
 using BTCPayServer.Payments;
 using BTCPayServer.Payments.Bitcoin;
 using BTCPayServer.Plugins.Wallets.Views.ViewModels;
@@ -153,6 +154,38 @@ namespace BTCPayServer.Tests
             Assert.Throws<FormatException>(() => Validation("certthumbprint=zz"));
             Assert.Throws<FormatException>(() => Validation("allowinsecure=yes"));
             Assert.Throws<FormatException>(() => Validation($"certthumbprint={thumbprint};certfilepath=/tmp/tls.cert"));
+        }
+
+        [Fact]
+        public void LndTlsOptionsUseDedicatedClientOnlyWhenUnsafeConnectionsAreAllowed()
+        {
+            var httpClientFactory = new RecordingHttpClientFactory();
+            var service = new LightningClientFactoryService(httpClientFactory,
+                [client => new LndConnectionStringHandler(client)], []);
+            var network = CreateNetworkProvider(ChainName.Regtest).GetNetwork<BTCPayNetwork>("BTC");
+            var pinned = $"type=lnd-rest;server=https://lnd:8080/;macaroon=00;certthumbprint={new string('a', 64)}";
+
+            // Without unsafe connections the SSRF-protected client is kept, even with TLS options.
+            Assert.IsType<LndClient>(service.Create(pinned, network, allowUnsafe: false));
+            Assert.Equal(new[] { LightningClientFactoryService.SafeNamedClient }, httpClientFactory.Requested);
+
+            httpClientFactory.Requested.Clear();
+            Assert.IsType<LndClient>(service.Create(pinned, network, allowUnsafe: true));
+            Assert.Empty(httpClientFactory.Requested);
+
+            Assert.IsType<LndClient>(service.Create("type=lnd-rest;server=https://lnd:8080/;macaroon=00", network, allowUnsafe: true));
+            Assert.Equal(new[] { LightningClientFactoryService.NamedClient }, httpClientFactory.Requested);
+        }
+
+        private sealed class RecordingHttpClientFactory : IHttpClientFactory
+        {
+            public List<string> Requested { get; } = [];
+
+            public HttpClient CreateClient(string name)
+            {
+                Requested.Add(name);
+                return new HttpClient();
+            }
         }
 
         [Fact]

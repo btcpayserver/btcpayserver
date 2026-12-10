@@ -5,8 +5,11 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Security;
 using System.Runtime.CompilerServices;
 using System.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -82,6 +85,74 @@ namespace BTCPayServer.Tests
         {
             Assert.Equal(0.00014729m, BTCPayServer.Extensions.RoundDown(0.00014729443m, 8));
             Assert.Throws<OverflowException>(() => BTCPayServer.Extensions.RoundDown(decimal.MaxValue, 1));
+        }
+
+        [Fact]
+        public void LndCertificateValidationHonorsLegacyTlsOptions()
+        {
+            static X509Certificate2 SelfSigned(ECDsa key, bool ca = false)
+            {
+                var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256);
+                if (ca)
+                    request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+                return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+            }
+            static RemoteCertificateValidationCallback Validation(string options) =>
+                LightningClientFactoryService.GetLndCertificateValidation($"type=lnd-rest;server=https://lnd:8080/;macaroon=00;{options}", out _);
+
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            using var pinned = SelfSigned(key);
+            using var other = SelfSigned(key);
+            var thumbprint = Convert.ToHexString(SHA256.HashData(pinned.RawData));
+            var colonThumbprint = string.Join(":", Enumerable.Range(0, 32).Select(i => thumbprint.Substring(i * 2, 2)));
+            var untrusted = SslPolicyErrors.RemoteCertificateChainErrors | SslPolicyErrors.RemoteCertificateNameMismatch;
+
+            var pinning = Validation($"certthumbprint={colonThumbprint}");
+            Assert.True(pinning(null!, pinned, null, untrusted));
+            Assert.False(pinning(null!, other, null, untrusted));
+            Assert.False(pinning(null!, null, null, untrusted));
+
+            // A pinned certificate at the root of the chain does not vouch for a different server certificate.
+            using var caKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            using var ca = SelfSigned(caKey, ca: true);
+            using var leafKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            using var leaf = new CertificateRequest("CN=lnd", leafKey, HashAlgorithmName.SHA256)
+                .Create(ca, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), [1, 2, 3, 4]);
+            using var chain = new X509Chain();
+            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+            chain.ChainPolicy.CustomTrustStore.Add(ca);
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            Assert.True(chain.Build(leaf));
+            Assert.Equal(2, chain.ChainElements.Count);
+            var rootPinning = Validation($"certthumbprint={Convert.ToHexString(SHA256.HashData(ca.RawData))}");
+            Assert.False(rootPinning(null!, leaf, chain, SslPolicyErrors.None));
+
+            var pemPath = Path.Combine(Path.GetTempPath(), $"lnd-{Guid.NewGuid():N}.cert");
+            try
+            {
+                File.WriteAllText(pemPath, pinned.ExportCertificatePem());
+                var fromFile = Validation($"certfilepath={pemPath}");
+                Assert.True(fromFile(null!, pinned, null, untrusted));
+                Assert.False(fromFile(null!, other, null, untrusted));
+                File.Delete(pemPath);
+                Assert.False(fromFile(null!, pinned, null, untrusted));
+            }
+            finally
+            {
+                File.Delete(pemPath);
+            }
+
+            var insecure = Validation($"certthumbprint={thumbprint};allowinsecure=true");
+            Assert.True(insecure(null!, other, null, untrusted));
+
+            Assert.Null(Validation(""));
+            Assert.Null(Validation("allowinsecure=false"));
+            Assert.Null(LightningClientFactoryService.GetLndCertificateValidation($"type=clightning;server=tcp://1.1.1.1:27743/;certthumbprint={thumbprint}", out _));
+            Assert.Null(LightningClientFactoryService.GetLndCertificateValidation("lndhub://user:pass@https://lndhub.example.com", out _));
+            Assert.Throws<FormatException>(() => Validation("certthumbprint=abcd"));
+            Assert.Throws<FormatException>(() => Validation("certthumbprint=zz"));
+            Assert.Throws<FormatException>(() => Validation("allowinsecure=yes"));
+            Assert.Throws<FormatException>(() => Validation($"certthumbprint={thumbprint};certfilepath=/tmp/tls.cert"));
         }
 
         [Fact]

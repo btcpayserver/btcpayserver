@@ -308,8 +308,8 @@ namespace BTCPayServer
                 return false;
             var isLnd = kv.TryGetValue("type", out var type) &&
                         type is "lnd-rest" or "lnd-grpc";
-            // LND replaces BTCPay's redirect-disabled HttpClient when certificate pinning is used,
-            // or when certificate validation is disabled for HTTPS. Keep those paths admin-only.
+            // Certificate pinning and disabled certificate validation for HTTPS get a dedicated HttpClient
+            // without SSRF protection (LightningClientFactoryService). Keep those paths admin-only.
             if (isLnd && kv.ContainsKey("certthumbprint"))
                 return false;
 

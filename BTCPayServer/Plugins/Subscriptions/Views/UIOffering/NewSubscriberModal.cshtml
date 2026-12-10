@@ -1,4 +1,8 @@
 ﻿@model List<SubscriptionsViewModel.SelectablePlan>
+@inject BTCPayServer.Security.ContentSecurityPolicies Csp
+@{
+    Csp.UnsafeEval();
+}
 <div class="new-subscriber-modal modal fade" id="newSubscriberModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">

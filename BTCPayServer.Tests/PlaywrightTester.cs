@@ -50,7 +50,6 @@ namespace BTCPayServer.Tests
 
         public async Task StartAsync()
         {
-            Server.PayTester.NoCSP = true;
             await Server.StartAsync();
             var builder = new ConfigurationBuilder();
             builder.AddUserSecrets("AB0AC1DD-9D26-485B-9416-56A33F268117");

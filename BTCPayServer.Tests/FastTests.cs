@@ -118,7 +118,7 @@ namespace BTCPayServer.Tests
             using var ca = SelfSigned(caKey, ca: true);
             using var leafKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             using var leaf = new CertificateRequest("CN=lnd", leafKey, HashAlgorithmName.SHA256)
-                .Create(ca, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), [1, 2, 3, 4]);
+                .Create(ca, ca.NotBefore, ca.NotAfter, [1, 2, 3, 4]);
             using var chain = new X509Chain();
             chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
             chain.ChainPolicy.CustomTrustStore.Add(ca);

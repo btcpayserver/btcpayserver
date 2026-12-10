@@ -271,7 +271,7 @@ namespace BTCPayServer
                 _ => client.GetType().Name
             };
 
-        static Dictionary<string, string> ExtractValues(string connectionString)
+        internal static Dictionary<string, string> ExtractValues(string connectionString)
         {
             ArgumentNullException.ThrowIfNull(connectionString);
             string[] source = connectionString.Split(new char[1] { ';' }, StringSplitOptions.RemoveEmptyEntries);

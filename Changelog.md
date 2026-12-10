@@ -1,5 +1,100 @@
 # Changelog
 
+## 2.5.0
+
+Read the [2.5.0 release announcement](https://blog.btcpayserver.org/btcpay-server-2-5-0/).
+
+Since 2.4.7, we have closed **181 security advisory reports** covering BTCPay Server and BTCPayServer.Lightning.
+
+Thank you to **Anthropic's [OSS Scanner program](https://github.com/anthropics/oss-scanner)** (@oss-scanner) and the reporters who contributed to this review: @0xGenesi, @456765445681, @arefki, @carcabot, @DianaFoxington, @DicksonWu654, @furious-taro, @Heru1933, @hokvo, @Larslllllll, @let-the-dreamers-rise, @lmtlssss, @MrHodlX, @Nuhiat-Arefin, @ostermayer, @OverHzn, @roblittle083-byte, @superbot-helper, @tcp-raw, @tokenistq, @whp-wessel, and @xzensuai.
+
+### Breaking changes
+
+* **Translations**: Remove language fallback chains; translation dictionaries no longer inherit from another language.
+* **Checkout**: Remove the language selector from the checkout page; configure the storefront language in store settings instead (#7828) @TChukwuleta
+* **Upgrades**: Require servers older than 2.0.0 to upgrade to 2.0.x before upgrading to this release (#7852) @NicolasDorier
+* **Checkout translations**: No longer bundle non-English checkout translations. Download the appropriate language pack under **Server Settings > Translations** if the merchants use a language other than English. After upgrading to 2.5.0, update installed language packs to get the latest translations (#7828) @TChukwuleta
+* **On-chain payments**: Require at least one confirmation before settling invoices, including for stores previously accepting unconfirmed payments @Kukks
+* **Payjoin**: Remove Payjoin sending and receiving support, including related settings and API options (#7899) @NicolasDorier
+* **File storage**: Remove Amazon S3, Azure Blob Storage, and Google Cloud Storage backends; store uploads locally without additional setup. Operators using cloud storage must move existing files to local storage (#7848) @NicolasDorier
+
+### New features
+
+* **Server administration**: Add an opt-in `disableui` mode to disable account and administration UI while keeping APIs and public payment flows available (#7913) @NicolasDorier
+* **Translations**: Add per-account language preferences (#7616) @TChukwuleta
+* **Translations**: Add a storefront language setting that applies to customer-facing pages, including checkout, receipts, Payment Requests, Point of Sale, Crowdfund, and subscriptions. Migrate recognized legacy checkout language preferences when no storefront language is set (#7656 #7675 #7815 #7828) @TChukwuleta @NicolasDorier
+* **Translations**: Let users correct translations without losing their changes when updating language packs @NicolasDorier
+* **API Keys**: Add optional expiration dates and restrictions by request path and HTTP method (#7892 #7906) @NicolasDorier
+* **Greenfield**: Add APIs to list, install, update, enable, disable, and uninstall plugins (#7903) @NicolasDorier
+* **Greenfield**: Expose the exchange rates recorded when an invoice was created (#7857) @im-xiangda-li
+* **Greenfield**: Add a read-only on-chain wallet metadata API exposing the wallet label, output descriptor, derivation scheme, and account public keys (#7897) @NicolasDorier
+* **Lightning**: Support Core Lightning's built-in REST API ([BTCPayServer.Lightning#219](https://github.com/btcpayserver/BTCPayServer.Lightning/pull/219), #7846) @ostermayer
+* **Invoices**: Make public invoice and receipt link expiration configurable per store; use `0` for indefinite access (#7818) @NicolasDorier
+
+### Improvements
+
+* **Wallet**: Show output descriptors in wallet settings (#7896) @NicolasDorier
+* **Wallet**: Highlight the final broadcast step and warn when leaving a signed transaction without sending it (#7868) @NicolasDorier
+* **Plugins**: Simplify the installed plugins page with clearer status, updates, pending actions, failure details, and a Browse plugins button (#7902) @thgO-O @NicolasDorier
+* **Checkout settings**: Explain how unified QR codes combine on-chain and Lightning payments (#7778) @Psycarlo
+* **Subscriptions**: Keep other subscriptions responsive when one store's payment service is slow (#7887) @NicolasDorier
+
+### Fixes
+
+* **Lightning payouts**: Prevent duplicate payouts when payment results are delayed or uncertain (#7851 #7874) @NicolasDorier
+* **Lightning**: Correct LNDHub payment status reporting (#7850 #7889) @NicolasDorier
+* **Bitcoin fees**: Keep fee estimates updating after temporary connection failures (#7859) @im-xiangda-li
+* **Refunds**: Prevent duplicate refunds while an existing refund remains unarchived, except for custom refunds @Kukks
+* **Refunds**: Fix rounding in custom refunds and ensure the preview matches the refunded amount (#7929) @efeesrefinal @NicolasDorier
+* **Payouts**: Exclude the store's exchange-rate spread when calculating payout amounts @Kukks
+* **Payout processors**: Reject unsupported payout methods when configuring automated payouts through Greenfield @NicolasDorier
+* **Invoices**: Report failed manual status changes instead of showing success (#7800) @blurman-ai
+* **Invoices**: Correct payment totals when fees exceed the payment amount (#7888) @NicolasDorier
+* **Payment Requests**: Reopen expired requests when their expiration is extended into the future (#7809) @efeesrefinal
+* **Payment Requests**: Keep merchant email addresses and internal reference IDs out of public responses (#7888) @NicolasDorier
+* **Point of Sale**: Prevent inventory from being returned twice when an expired invoice is marked invalid (#7780) @tumutech
+* **Point of Sale**: Account for item quantities correctly in sales totals and statistics (#7882) @NicolasDorier
+* **Forms**: Show an error when a selected form option has no matching price instead of charging an unintended amount (#7895) @NicolasDorier
+* **LNURL**: Respect Crowdfund availability and fundraising limits, and report payment status correctly (#7891) @NicolasDorier
+* **LNURL**: Keep advertised minimum and maximum payment amounts consistent (#7864) @NicolasDorier
+* **LNURL payouts**: Fix connections to onion destinations through Tor @NicolasDorier
+* **Subscriptions**: Validate grace, trial, and reminder periods (#7802) @TChukwuleta
+* **Subscriptions**: Fix the New subscriber button doing nothing when clicked (#7931) @NicolasDorier
+* **Reports**: Fix sorting, including amount columns and sort direction, status badges, links, chart colors, and errors displaying some report fields (#7824 #7826 #7832 #7932) @ostermayer @NicolasDorier
+* **Reports**: Prevent repeated reloads with some browser timezone settings (#7869) @maydalabs
+* **Reports**: Prevent exported CSV values from being treated as spreadsheet formulas (#7819) @ostermayer
+* **API Keys**: Fix View Usage for keys used across multiple stores and honor unchecked permissions during authorization (#7795 #7864) @tumutech @NicolasDorier
+* **API Keys**: Prevent alternate API routes from bypassing API key restrictions (#7918) @NicolasDorier
+* **Notifications**: Improve filtering and browsing through notification history (#7796 #7806) @efeesrefinal @NicolasDorier
+* **Greenfield**: Fix missing wallet transactions when combining filters or browsing transaction history (#7810 #7864) @efeesrefinal @NicolasDorier
+* **Greenfield client**: Fix invoice status filters with non-English regional settings (#7787) @efeesrefinal
+* **Files**: Remove files from storage when deleting them through Greenfield (#7822) @ostermayer
+* **Wallet**: Display import errors correctly and prevent invalid label colors from breaking wallet pages (#7889 #7891) @NicolasDorier
+* **Wallet**: Keep hot wallets usable after updating their settings through the API @Kukks
+* **Server settings**: Fix the Use current URL button clearing the server's Base URL @NicolasDorier
+* **External services**: Fix connections using inline credentials or settings containing `=` (#7915) @harshitsaini17
+* **Plugins**: Fix existing plugins failing to load after upgrading @NicolasDorier
+* **Plugins**: Return to the plugin page when requesting a server restart (#7926) @thgO-O
+* **Amounts**: Correct rounding when displaying negative amounts (#7782) @amartya1523
+* **Security**: Strengthen protection against connections to private network services, including through store email settings (#7854 #7855 #7856 #7858) @NicolasDorier @furious-taro
+* **Security**: Strengthen account restrictions, sign-out enforcement, and two-factor authentication (#7878 #7886 #7888 #7891) @Kukks @NicolasDorier
+* **Invitations**: Hide invitation links from non-administrators when email confirmation is required @NicolasDorier
+* **Webhooks**: Only allow users who can view an invoice to download its webhook delivery details @NicolasDorier
+* **Crowdfund**: Stop sharing live payment updates for unpublished campaigns (#7922 #7925) @TChukwuleta @NicolasDorier
+* **Security**: Prevent return links from redirecting users to another website @NicolasDorier
+* **Payout permissions**: Require permission to create approved pull payments when scheduling wallet payouts or overriding payout exchange rates (#7888) @Kukks @NicolasDorier
+* **Security**: Prevent malicious content from running in app editors and payment pages (#7847 #7877) @ostermayer @NicolasDorier
+* **Security**: Strengthen protection against requests that could overload the server (#7853 #7872 #7876 #7880 #7881 #7882 #7884 #7901 #7904) @NicolasDorier
+* **Email settings**: Limit repeated connection tests to prevent abuse @NicolasDorier
+* **Lightning logs**: Keep connection credentials out of logs (#7898) @harshitsaini17
+
+### Miscellaneous
+
+* **Greenfield**: Remove legacy `/payment-methods/OnChain/{cryptoCode}` route rewrites; use `/payment-methods/{cryptoCode}-CHAIN` routes instead (#7905) @NicolasDorier
+* **Checkout**: Remove the per-invoice `checkout.language` API option; use the store's language setting instead (#7815) @TChukwuleta
+* **Apps**: Replace separate Point of Sale and Crowdfund language settings with the storefront language (#7860) @NicolasDorier
+* **Wallet setup**: Remove the leftover RPC import option (#7875) @NicolasDorier
+
 ## 2.4.7
 
 This bug-fix release addresses security, reliability, and payment-accounting issues. Updating is highly recommended, especially for servers shared by multiple merchants.

@@ -145,7 +145,9 @@ namespace BTCPayServer.Plugins.Webhooks.Controllers
         {
             if (deliveryId is null)
             {
-                return Ok((await StoreRepository.GetWebhookDeliveries(CurrentStoreId, webhookId, count))
+                const int maxDeliveries = 100;
+                var limit = Math.Clamp(count ?? maxDeliveries, 1, maxDeliveries);
+                return Ok((await StoreRepository.GetWebhookDeliverySummaries(CurrentStoreId, webhookId, limit))
                         .Select(o => FromModel(o))
                         .ToList());
             }

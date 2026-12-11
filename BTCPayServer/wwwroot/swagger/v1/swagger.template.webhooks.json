@@ -216,7 +216,7 @@
                     {
                         "name": "count",
                         "in": "query",
-                        "description": "The number of latest deliveries to fetch",
+                        "description": "The number of latest deliveries to fetch (default and maximum: 100)",
                         "required": false,
                         "schema": {
                             "type": "string"

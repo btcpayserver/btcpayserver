@@ -306,6 +306,10 @@ namespace BTCPayServer
             var kv = ExtractValues(connectionString);
             if (kv.Keys.Any(k => k.EndsWith("filepath", StringComparison.OrdinalIgnoreCase) || k.EndsWith("directorypath", StringComparison.OrdinalIgnoreCase)))
                 return false;
+            // A pinned LND connection goes through a client that accepts the pinned certificate instead of
+            // the machine's trust store, so it stays admin-only.
+            if (kv.TryGetValue("type", out var type) && type is "lnd-rest" or "lnd-grpc" && kv.ContainsKey("certthumbprint"))
+                return false;
             if (!kv.TryGetValue("server", out var server))
                 return false;
             var uri = new Uri(server, UriKind.Absolute);

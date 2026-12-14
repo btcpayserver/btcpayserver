@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Data;
 using BTCPayServer.Payments.Bitcoin;
@@ -21,6 +22,7 @@ public class PaymentRequestsReportProvider(
     : ReportProvider
 {
     public override string Name => "Requests";
+    public override string RequiredPolicy => Policies.CanViewPaymentRequests;
 
     private ViewDefinition CreateViewDefinition()
     {

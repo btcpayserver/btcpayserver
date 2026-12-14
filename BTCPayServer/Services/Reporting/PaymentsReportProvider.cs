@@ -1,5 +1,6 @@
 using System.Threading;
 using System.Threading.Tasks;
+using BTCPayServer.Client;
 using BTCPayServer.Data;
 using BTCPayServer.Payments;
 using BTCPayServer.Payments.Bitcoin;
@@ -27,6 +28,7 @@ public class PaymentsReportProvider : ReportProvider
         InvoiceRepository = invoiceRepository;
     }
     public override string Name => "Payments";
+    public override string RequiredPolicy => Policies.CanViewInvoices;
     private ApplicationDbContextFactory DbContextFactory { get; }
     private DisplayFormatter DisplayFormatter { get; }
     public InvoiceRepository InvoiceRepository { get; }

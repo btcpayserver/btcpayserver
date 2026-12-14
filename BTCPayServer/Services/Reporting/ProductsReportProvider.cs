@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using BTCPayServer.Client;
 using BTCPayServer.Services.Apps;
 using BTCPayServer.Services.Invoices;
 
@@ -23,6 +24,7 @@ public class ProductsReportProvider : ReportProvider
     private AppService Apps { get; }
 
     public override string Name => "Sales";
+    public override string RequiredPolicy => Policies.CanViewInvoices;
 
     public override async Task Query(QueryContext queryContext, CancellationToken cancellation)
     {

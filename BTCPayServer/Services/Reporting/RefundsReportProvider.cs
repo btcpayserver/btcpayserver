@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Data;
 using Dapper;
@@ -42,6 +43,7 @@ namespace BTCPayServer.Services.Reporting
             };
         }
         public override string Name => "Refunds";
+        public override string RequiredPolicy => Policies.CanViewPullPayments;
 
         public ApplicationDbContextFactory DbContextFactory { get; }
 

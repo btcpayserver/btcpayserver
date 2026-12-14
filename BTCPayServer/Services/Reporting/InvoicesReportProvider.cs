@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Data;
 using BTCPayServer.Rating;
@@ -84,6 +85,7 @@ public class InvoicesReportProvider : ReportProvider
 
 
     public override string Name { get; } = "Invoices";
+    public override string RequiredPolicy => Policies.CanViewInvoices;
 
     public override async Task Query(QueryContext queryContext, CancellationToken cancellation)
     {

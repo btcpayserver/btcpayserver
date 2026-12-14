@@ -614,8 +614,8 @@ namespace BTCPayServer.Hosting
                     new[] { Policies.CanViewInvoices, Policies.CanViewPaymentRequests, Policies.CanViewReports, Policies.CanViewPullPayments, Policies.CanViewPayouts }),
                 new PolicyDefinition(
                     Policies.CanViewReports,
-                    new PermissionDisplay("View your reports", "Allows viewing reports."),
-                    new PermissionDisplay("View your selected stores' reports", "Allows viewing the selected stores' reports.")),
+                    new PermissionDisplay("View your reports", "Allows listing reports. Running a report also requires permission to view the data it contains."),
+                    new PermissionDisplay("View your selected stores' reports", "Allows listing reports for the selected stores. Running a report also requires permission to view the data it contains.")),
                 new PolicyDefinition(
                     Policies.CanViewPaymentRequests,
                     new PermissionDisplay("View your payment requests", "Allows viewing payment requests."),

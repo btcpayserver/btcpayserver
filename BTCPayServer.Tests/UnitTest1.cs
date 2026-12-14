@@ -2876,7 +2876,7 @@ namespace BTCPayServer.Tests
             if (to is not null)
                 search.SetFilter("enddate", to.Value.ToString("O", CultureInfo.InvariantCulture));
             var controller = acc.GetController<GreenfieldReportsController>();
-            return (await controller.StoreReports(acc.StoreId, search)).AssertType<OkObjectResult>()
+            return (await controller.StoreReports(controller.User, acc.StoreId, search)).AssertType<OkObjectResult>()
                 .Value
                 .AssertType<StoreReportResponse>();
         }

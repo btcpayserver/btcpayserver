@@ -25,6 +25,60 @@ public class RolesTests(ITestOutputHelper testOutputHelper) : UnitTestBase(testO
 {
     [Fact]
     [Trait("Playwright", "Playwright")]
+    public async Task ManagerCanSeeWhyReportsAreLocked()
+    {
+        await using var s = CreatePlaywrightTester();
+        await s.StartAsync();
+        var owner = s.Server.NewAccount();
+        await owner.CreateStoreAsync();
+        var manager = s.Server.NewAccount();
+        await manager.RegisterAsync();
+        await owner.AddManager(manager.UserId);
+
+        await s.GoToLogin();
+        await s.LogIn(manager.Email, manager.Password);
+        await s.GoToUrl($"/stores/{owner.StoreId}/reports?searchTerm=timezone:UTC");
+        await s.Page.GetByRole(AriaRole.Button, new() { Name = "Report: Invoices" }).ClickAsync();
+        var subscribers = s.Page.GetByRole(AriaRole.Button, new() { Name = "Subscribers", Exact = true });
+        await Expect(subscribers).ToBeDisabledAsync();
+        await Expect(s.Page.GetByRole(AriaRole.Button, new() { Name = "Credit History" })).ToBeDisabledAsync();
+        await Expect(s.Page.GetByRole(AriaRole.Button, new() { Name = "Wallets", Exact = true })).ToBeDisabledAsync();
+        await subscribers.FocusAsync();
+        await Expect(s.Page.GetByRole(AriaRole.Tooltip)).ToContainTextAsync("Manage your subscribers");
+    }
+
+    [Fact]
+    [Trait("Playwright", "Playwright")]
+    public async Task ReportingDefaultsToAnAllowedReportOrShowsPermissions()
+    {
+        await using var s = CreatePlaywrightTester();
+        await s.StartAsync();
+        var owner = s.Server.NewAccount();
+        await owner.CreateStoreAsync();
+        var user = s.Server.NewAccount();
+        await user.RegisterAsync();
+        var stores = s.Server.PayTester.GetService<StoreRepository>();
+        var role = new StoreRoleId(owner.StoreId, "Reporting");
+        await stores.AddOrUpdateStoreRole(role, [Policies.CanViewReports, Policies.CanViewPaymentRequests]);
+        await stores.AddOrUpdateStoreUser(owner.StoreId, user.UserId, role);
+
+        await s.GoToLogin();
+        await s.LogIn(user.Email, user.Password);
+        var url = $"/stores/{owner.StoreId}/reports";
+        await s.GoToUrl(url);
+        await Expect(s.Page.GetByRole(AriaRole.Button, new() { Name = "Report: Requests" })).ToBeVisibleAsync();
+        await s.AssertPageAccess(false, $"{url}?viewName=Invoices&searchTerm=timezone:UTC");
+
+        await stores.AddOrUpdateStoreRole(role, [Policies.CanViewReports]);
+        await s.GoToUrl(url);
+        await Expect(s.Page.GetByText("You don’t have permission to run any reports.")).ToBeVisibleAsync();
+        await Expect(s.Page.GetByRole(AriaRole.Button, new() { Name = "Export" })).ToHaveCountAsync(0);
+        await s.Page.GetByRole(AriaRole.Button, new() { Name = "Reports", Exact = true }).ClickAsync();
+        await Expect(s.Page.GetByRole(AriaRole.Button, new() { Name = "Requests", Exact = true })).ToBeDisabledAsync();
+    }
+
+    [Fact]
+    [Trait("Playwright", "Playwright")]
     public async Task CanChangeUserRoles()
     {
         await using var s = CreatePlaywrightTester(newDb: true);

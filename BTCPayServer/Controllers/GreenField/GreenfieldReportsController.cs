@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Security.Claims;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,6 +12,7 @@ using BTCPayServer.Abstractions.Extensions;
 using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Services;
+using BTCPayServer.Services.Reporting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
@@ -21,11 +23,18 @@ namespace BTCPayServer.Controllers.GreenField;
 [ApiController]
 [Authorize(AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
 [EnableCors(CorsPolicies.All)]
-public class GreenfieldReportsController(ReportService reportService) : ControllerBase
+public class GreenfieldReportsController(ReportService reportService, IAuthorizationService authorizationService) : ControllerBase
 {
     public ReportService ReportService { get; } = reportService;
 
     public const string DefaultReport = "Invoices";
+
+    internal async Task<string?> GetMissingPermission(ClaimsPrincipal user, string storeId, ReportProvider report)
+    {
+        if (report.RequiredPolicy is not { } policy)
+            return null;
+        return (await authorizationService.AuthorizeAsync(user, storeId, policy)).Succeeded ? null : policy;
+    }
 
     [Authorize(Policy = Policies.CanViewReports, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
     [HttpGet("~/api/v1/stores/{storeId}/reports")]
@@ -103,7 +112,7 @@ public class GreenfieldReportsController(ReportService reportService) : Controll
             return this.CreateValidationError(ModelState);
         }
 
-        var result = await Query(storeId, viewName, from, to, cancellationToken);
+        var result = await Query(User, storeId, viewName, from, to, cancellationToken);
         if (result is not ObjectResult { Value: StoreReportResponse reportResponse })
             return result;
 
@@ -111,7 +120,7 @@ public class GreenfieldReportsController(ReportService reportService) : Controll
     }
 
     [NonAction]
-    public async Task<IActionResult> StoreReports(string storeId, SearchString? search = null,
+    public async Task<IActionResult> StoreReports(ClaimsPrincipal user, string storeId, SearchString? search = null,
         CancellationToken cancellationToken = default)
     {
         search ??= new SearchString(null);
@@ -119,10 +128,10 @@ public class GreenfieldReportsController(ReportService reportService) : Controll
         var range = search.GetDateRange(TimeZoneInfo.Utc);
         var to = range.EndDate ?? DateTimeOffset.UtcNow;
         var from = range.StartDate ?? to.AddMonths(-1);
-        return await Query(storeId, viewName, from, to, cancellationToken);
+        return await Query(user, storeId, viewName, from, to, cancellationToken);
     }
 
-    private async Task<IActionResult> Query(string storeId, string viewName, DateTimeOffset from, DateTimeOffset to,
+    private async Task<IActionResult> Query(ClaimsPrincipal user, string storeId, string viewName, DateTimeOffset from, DateTimeOffset to,
         CancellationToken cancellationToken)
     {
         if (!ReportService.ReportProviders.TryGetValue(viewName, out var report))
@@ -132,6 +141,9 @@ public class GreenfieldReportsController(ReportService reportService) : Controll
         }
         if (!report.IsAvailable())
             return this.CreateAPIError(503, "view-unavailable", "This view is unavailable at this moment");
+
+        if (await GetMissingPermission(user, storeId, report) is { } missingPermission)
+            return this.CreateAPIPermissionError(missingPermission);
 
         return Ok(await ReportService.Query(storeId, report, from, to, cancellationToken));
     }

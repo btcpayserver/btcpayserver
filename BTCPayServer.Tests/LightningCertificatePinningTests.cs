@@ -78,6 +78,39 @@ public class LightningCertificatePinningTests
         Assert.True(LightningClientFactoryService.IsPinnedCertificate(server, chain, pinnedRoot));
     }
 
+    [Fact]
+    public void RejectsARootPinWhenTheServerCertificateIsNotSignedByThatRoot()
+    {
+        using var root = CreateCertificateAuthority("ca");
+        // Someone holding only the public root: same issuer name, their own key
+        using var impostor = CreateCertificateAuthority("ca");
+        using var forged = CreateIssuedCertificate(impostor, "lnd");
+        using var chain = BuildChain(forged, root);
+
+        // The chain still ends at the pinned root, but reports that the server certificate's signature is invalid
+        Assert.Equal(root.RawData, chain.ChainElements[^1].Certificate.RawData);
+        Assert.Contains(chain.ChainStatus, s => s.Status != X509ChainStatusFlags.UntrustedRoot && s.Status != X509ChainStatusFlags.NoError);
+
+        var pinnedRoot = SHA256.HashData(root.RawData);
+        Assert.False(LightningClientFactoryService.IsPinnedCertificate(forged, chain, pinnedRoot));
+    }
+
+    [Fact]
+    public void AcceptsARootPinOnAnUntrustedChain()
+    {
+        // As in a real handshake, where LND's own CA is not in the system store
+        using var root = CreateCertificateAuthority("ca");
+        using var server = CreateIssuedCertificate(root, "lnd");
+        using var chain = new X509Chain();
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        chain.ChainPolicy.ExtraStore.Add(root);
+        chain.Build(server);
+        Assert.Equal(root.RawData, chain.ChainElements[^1].Certificate.RawData);
+        Assert.All(chain.ChainStatus, s => Assert.Equal(X509ChainStatusFlags.UntrustedRoot, s.Status));
+
+        Assert.True(LightningClientFactoryService.IsPinnedCertificate(server, chain, SHA256.HashData(root.RawData)));
+    }
+
     private static X509Certificate2 CreateSelfSignedCertificate(string subject)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);

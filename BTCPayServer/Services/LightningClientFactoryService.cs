@@ -72,7 +72,7 @@ namespace BTCPayServer.Services
             {
                 AllowAutoRedirect = false,
                 UseCookies = false,
-                ServerCertificateCustomValidationCallback = (_, _, chain, _) => IsPinnedCertificate(chain, thumbprint)
+                ServerCertificateCustomValidationCallback = (_, certificate, chain, _) => IsPinnedCertificate(certificate, chain, thumbprint)
             }));
 
         internal static bool TryGetLndCertificateThumbprint(string lightningConnectionString, out byte[] thumbprint)
@@ -95,13 +95,17 @@ namespace BTCPayServer.Services
             return true;
         }
 
-        // Same check the Lightning library made before 1.8: the SHA256 of the chain's last certificate
-        internal static bool IsPinnedCertificate(X509Chain chain, byte[] thumbprint)
+        // certthumbprint is the SHA256 of the server certificate. For LND's usual self-signed certificate
+        // that is also the chain's last certificate, which is what the Lightning library checked before 1.8,
+        // so a thumbprint of the chain's last certificate is still accepted.
+        internal static bool IsPinnedCertificate(X509Certificate2 certificate, X509Chain chain, byte[] thumbprint)
         {
-            if (chain is null || chain.ChainElements.Count == 0)
-                return false;
-            var hash = SHA256.HashData(chain.ChainElements[^1].Certificate.RawData);
-            return CryptographicOperations.FixedTimeEquals(hash, thumbprint);
+            if (certificate is not null && Matches(certificate, thumbprint))
+                return true;
+            return chain is not null && chain.ChainElements.Count > 0 && Matches(chain.ChainElements[^1].Certificate, thumbprint);
         }
+
+        private static bool Matches(X509Certificate2 certificate, byte[] thumbprint)
+            => CryptographicOperations.FixedTimeEquals(SHA256.HashData(certificate.RawData), thumbprint);
     }
 }

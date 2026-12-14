@@ -1,3 +1,4 @@
+@using BTCPayServer.Client
 @model LightningNodeViewModel
 @{
     Layout = "~/Plugins/Wallets/Views/UIStoreOnChainWallets/_LayoutWalletSetup.cshtml";
@@ -195,7 +196,10 @@
                             <p class="mb-2" html-translate="true">The <code>macaroon</code> parameter expects the HEX value, it can be obtained using this
                                 command:</p>
                             <pre class="mb-4">xxd -p -c 256 /root/.lnd/data/chain/bitcoin/mainnet/invoice.macaroon | tr -d '\n'</pre>
-                            <p class="mb-0" text-translate="true">For HTTPS connections, the LND REST server must use a certificate trusted by your BTCPay Server machine.</p>
+                            <div permission="@Policies.CanModifyServerSettings">
+                                <p class="mb-2" html-translate="true">For a self-signed certificate on a direct HTTPS connection, a server administrator can append <code>;certthumbprint=</code> followed by the SHA256 fingerprint of the LND certificate. Run this command on the LND node:</p>
+                                <pre class="mb-0">openssl x509 -noout -fingerprint -sha256 -in /root/.lnd/tls.cert | cut -d= -f2</pre>
+                            </div>
                         </div>
                     </div>
                 </div>

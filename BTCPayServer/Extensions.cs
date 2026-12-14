@@ -4,7 +4,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -271,7 +270,7 @@ namespace BTCPayServer
                 _ => client.GetType().Name
             };
 
-        static Dictionary<string, string> ExtractValues(string connectionString)
+        internal static Dictionary<string, string> ExtractValues(string connectionString)
         {
             ArgumentNullException.ThrowIfNull(connectionString);
             string[] source = connectionString.Split(new char[1] { ';' }, StringSplitOptions.RemoveEmptyEntries);
@@ -288,13 +287,6 @@ namespace BTCPayServer
             return kv;
         }
 
-        internal static bool TryGetLightningServer(string connectionString, [MaybeNullWhen(false)] out Uri server)
-        {
-            server = null;
-            var values = ExtractValues(connectionString);
-            return values.TryGetValue("server", out var value) && Uri.TryCreate(value, UriKind.Absolute, out server);
-        }
-
         internal static bool HasLightningConnectionType(string connectionString)
         {
             var values = ExtractValues(connectionString);
@@ -305,6 +297,8 @@ namespace BTCPayServer
         {
             var kv = ExtractValues(connectionString);
             if (kv.Keys.Any(k => k.EndsWith("filepath", StringComparison.OrdinalIgnoreCase) || k.EndsWith("directorypath", StringComparison.OrdinalIgnoreCase)))
+                return false;
+            if (kv.ContainsKey("certthumbprint"))
                 return false;
             if (!kv.TryGetValue("server", out var server))
                 return false;

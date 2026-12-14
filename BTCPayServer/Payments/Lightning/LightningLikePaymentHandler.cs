@@ -306,7 +306,7 @@ namespace BTCPayServer.Payments.Lightning
                         if (!canManage)
                         {
                             validationContext.ModelState.AddModelError(nameof(config.ConnectionString),
-                                $"You do not have 'btcpay.server.canmodifyserversettings' rights, so the connection string should not contain parameters ending in 'filepath' or 'directorypath', use custom LND TLS handling, point to a local endpoint, or use a DNS name for a non-HTTP endpoint.");
+                                $"You do not have 'btcpay.server.canmodifyserversettings' rights, so the connection string should not contain parameters ending in 'filepath' or 'directorypath', use 'certthumbprint', point to a local endpoint, or use a DNS name for a non-HTTP endpoint.");
                             return;
                         }
                     }

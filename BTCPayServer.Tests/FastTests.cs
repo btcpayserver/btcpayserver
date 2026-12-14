@@ -7,6 +7,8 @@ using System.Net;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -60,6 +62,73 @@ namespace BTCPayServer.Tests
     {
         public FastTests(ITestOutputHelper helper) : base(helper)
         {
+        }
+
+        private ServiceProvider CreateLightningServices()
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton(new BTCPayServerOptions());
+            services.AddBTCPayServer(new ConfigurationBuilder().Build(), BTCPayLogs);
+            return services.BuildServiceProvider();
+        }
+
+        [Fact]
+        public async Task LightningConnectionsArePooledByCertificateThumbprint()
+        {
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            using var certificate = new CertificateRequest("CN=lnd", key, HashAlgorithmName.SHA256)
+                .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
+            using var server = new FakeServer();
+            await server.Start(certificate);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await using var provider = CreateLightningServices();
+            var factory = provider.GetRequiredService<LightningClientFactoryService>();
+            var network = CreateNetworkProvider(ChainName.Regtest).GetNetwork<BTCPayNetwork>("BTC");
+            var connection = $"type=lnd-rest;server={server.ServerUri};macaroon=00";
+            var hash = certificate.GetCertHash(HashAlgorithmName.SHA256);
+            var pinned = $"{connection};certthumbprint={Convert.ToHexString(hash)}";
+
+            async Task<string> GetConnectionId(string connectionString, string expectedAlias)
+            {
+                var client = factory.Create(connectionString, network, allowUnsafe: true);
+                var info = client.GetInfo(timeout.Token);
+                var request = await server.GetNextRequest(timeout.Token);
+                var id = request.Connection.Id;
+                await request.Response.WriteAsync("{\"alias\":\"pinned-lnd\"}", timeout.Token);
+                server.Done();
+                Assert.Equal(expectedAlias, (await info).Alias);
+                return id;
+            }
+
+            var id = await GetConnectionId(pinned, "pinned-lnd");
+            var formatted = BitConverter.ToString(hash).Replace('-', ':').ToLowerInvariant();
+            var phoenixd = $"type=phoenixd;server={server.ServerUri};password=test;certthumbprint={formatted}";
+            Assert.Equal(id, await GetConnectionId(phoenixd, "Phoenixd"));
+
+            var wrongPin = factory.Create($"{connection};certthumbprint={new string('0', 64)}", network, allowUnsafe: true);
+            await Assert.ThrowsAsync<HttpRequestException>(() => wrongPin.GetInfo(timeout.Token));
+            var unpinned = factory.Create(connection, network, allowUnsafe: true);
+            await Assert.ThrowsAsync<HttpRequestException>(() => unpinned.GetInfo(timeout.Token));
+            var restricted = factory.Create(connection, network, allowUnsafe: false);
+            var error = await Assert.ThrowsAsync<HttpRequestException>(() => restricted.GetInfo(timeout.Token));
+            Assert.Contains("does not resolve to an allowed network address", error.Message);
+        }
+
+        [Theory]
+        [InlineData("https://node.example.com", true, "SHA256", '0', 2)]
+        [InlineData("https://node.example.com", true, "SHA256", 'z', 64)]
+        [InlineData("http://node.example.com", true, "HTTPS")]
+        [InlineData("https://node.example.com", false, "administrator")]
+        [InlineData("https://node.onion", true, "onion")]
+        public void RejectsInvalidLightningCertificatePins(string server, bool allowUnsafe, string reason, char digit = '0', int length = 64)
+        {
+            using var provider = CreateLightningServices();
+            var factory = provider.GetRequiredService<LightningClientFactoryService>();
+            var network = CreateNetworkProvider(ChainName.Regtest).GetNetwork<BTCPayNetwork>("BTC");
+            var connection = $"type=phoenixd;server={server};password=test;certthumbprint={new string(digit, length)}";
+            var error = Assert.Throws<FormatException>(() => factory.Create(connection, network, allowUnsafe));
+            Assert.Contains("certthumbprint", error.Message);
+            Assert.Contains(reason, error.Message);
         }
 
         [Theory]

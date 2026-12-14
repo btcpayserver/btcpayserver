@@ -44,8 +44,21 @@ namespace BTCPayServer.Services
             ArgumentNullException.ThrowIfNull(lightningConnectionString);
             ArgumentNullException.ThrowIfNull(network);
 
-            var isOnion = BTCPayServer.Extensions.TryGetLightningServer(lightningConnectionString, out var server) &&
-                          server.IsOnion();
+            var values = BTCPayServer.Extensions.ExtractValues(lightningConnectionString);
+            Uri.TryCreate(values.GetValueOrDefault("server"), UriKind.Absolute, out var server);
+            var isOnion = server.IsOnion();
+            if (values.TryGetValue("certthumbprint", out var thumbprint))
+            {
+                if (!allowUnsafe)
+                    throw new FormatException("The key 'certthumbprint' requires server administrator approval.");
+                if (isOnion)
+                    throw new FormatException("The key 'certthumbprint' is not supported for onion connections.");
+                if (server?.Scheme != Uri.UriSchemeHttps)
+                    throw new FormatException("The key 'certthumbprint' requires an HTTPS connection.");
+
+                return GetFactory(PinnedHttpClientOptions.GetName(thumbprint), network).Create(lightningConnectionString);
+            }
+
             var httpClient = (isOnion, allowUnsafe) switch
             {
                 (true, _) => OnionNamedClient,

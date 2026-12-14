@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -19,15 +20,17 @@ namespace BTCPayServer.Tests
         readonly CancellationTokenSource cts = new CancellationTokenSource();
 
         readonly Channel<HttpContext> _channel = Channel.CreateUnbounded<HttpContext>();
-        public async Task Start()
+        public async Task Start(X509Certificate2 certificate = null)
         {
+            var scheme = certificate is null ? "http" : "https";
             host = Host.CreateDefaultBuilder()
                 .ConfigureLogging(p => p.ClearProviders())
                 .ConfigureWebHostDefaults(webBuilder =>
                 {
                     webBuilder
                         .UseKestrel()
-                        .UseUrls("http://127.0.0.1:0")
+                        .UseUrls($"{scheme}://127.0.0.1:0")
+                        .ConfigureKestrel(options => options.ConfigureHttpsDefaults(https => https.ServerCertificate = certificate))
                         .Configure(app =>
                         {
                             app.Run(async ctx =>
@@ -39,9 +42,7 @@ namespace BTCPayServer.Tests
                 })
                 .Build();
             await host.StartAsync();
-            var port = new Uri(host.GetServerFeatures<IServerAddressesFeature>().Addresses.First(), UriKind.Absolute)
-                .Port;
-            ServerUri = new Uri($"http://127.0.0.1:{port}/");
+            ServerUri = new Uri(host.GetServerFeatures<IServerAddressesFeature>().Addresses.First(), UriKind.Absolute);
         }
 
         public Uri ServerUri { get; set; }

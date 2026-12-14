@@ -818,7 +818,7 @@ namespace BTCPayServer.Plugins.Translations
   "For a specific item of your template": "",
   "For anything with a custom amount": "",
   "for lifetime": "",
-  "For HTTPS connections, the LND REST server must use a certificate trusted by your BTCPay Server machine.": "",
+  "For a self-signed certificate on a direct HTTPS connection, a server administrator can append <code>;certthumbprint=</code> followed by the SHA256 fingerprint of the LND certificate. Run this command on the LND node:": "",
   "For many email providers (like Gmail) your login is your email address.": "",
   "For the macaroon options you need to provide a macaroon with the <code>invoices:write</code> permission (e.g. <code>invoice.macaroon</code>. If you want to display the node connection details, it also needs the <code>info:read</code> permission.": "",
   "For wallet compatibility: Bech32 encoded (classic) vs. cleartext URL (upcoming)": "",

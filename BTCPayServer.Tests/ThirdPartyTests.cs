@@ -229,6 +229,9 @@ namespace BTCPayServer.Tests
             var p = new KrakenExchangeRateProvider(TestUtils.CreateHttpFactory());
             var rates = await p.GetRatesAsync(default);
             Assert.Contains(rates, e => e.CurrencyPair == new CurrencyPair("XMR", "BTC") && e.BidAsk.Bid < 1.0m);
+            // Kraken lists Nano under its old asset code NANO; the Nano plugin and other exchanges use XNO
+            Assert.Contains(rates, e => e.CurrencyPair == new CurrencyPair("XNO", "USD") && e.BidAsk.Bid > 0.0m);
+            Assert.DoesNotContain(rates, e => e.CurrencyPair.Left == "NANO");
 
             // Check we didn't skip too many exchanges
             Assert.InRange(skipped, 0, 5);

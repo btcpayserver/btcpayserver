@@ -53,9 +53,29 @@ public class LightningCertificatePinningTests
         using var otherChain = BuildChain(otherCertificate);
         var pinned = SHA256.HashData(certificate.RawData);
 
-        Assert.True(LightningClientFactoryService.IsPinnedCertificate(chain, pinned));
-        Assert.False(LightningClientFactoryService.IsPinnedCertificate(otherChain, pinned));
-        Assert.False(LightningClientFactoryService.IsPinnedCertificate(null, pinned));
+        Assert.True(LightningClientFactoryService.IsPinnedCertificate(certificate, chain, pinned));
+        Assert.False(LightningClientFactoryService.IsPinnedCertificate(otherCertificate, otherChain, pinned));
+        Assert.False(LightningClientFactoryService.IsPinnedCertificate(null, null, pinned));
+    }
+
+    [Fact]
+    public void AcceptsTheServerCertificateOfACaIssuedChain()
+    {
+        using var root = CreateCertificateAuthority("ca");
+        using var server = CreateIssuedCertificate(root, "lnd");
+        using var otherServer = CreateIssuedCertificate(root, "lnd");
+        using var chain = BuildChain(server, root);
+        using var otherChain = BuildChain(otherServer, root);
+        Assert.Equal(2, chain.ChainElements.Count);
+
+        // The thumbprint of the server certificate itself, as the setup page asks for
+        var pinnedServer = SHA256.HashData(server.RawData);
+        Assert.True(LightningClientFactoryService.IsPinnedCertificate(server, chain, pinnedServer));
+        Assert.False(LightningClientFactoryService.IsPinnedCertificate(otherServer, otherChain, pinnedServer));
+
+        // A thumbprint of the chain's last certificate, as the Lightning library checked before 1.8, still works
+        var pinnedRoot = SHA256.HashData(root.RawData);
+        Assert.True(LightningClientFactoryService.IsPinnedCertificate(server, chain, pinnedRoot));
     }
 
     private static X509Certificate2 CreateSelfSignedCertificate(string subject)
@@ -65,11 +85,34 @@ public class LightningCertificatePinningTests
         return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
     }
 
-    private static X509Chain BuildChain(X509Certificate2 certificate)
+    private static X509Certificate2 CreateCertificateAuthority(string subject)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest($"CN={subject}", key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, true));
+        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+    }
+
+    private static X509Certificate2 CreateIssuedCertificate(X509Certificate2 issuer, string subject)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest($"CN={subject}", key, HashAlgorithmName.SHA256);
+        using var issued = request.Create(issuer, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddHours(12),
+            RandomNumberGenerator.GetBytes(8));
+        return issued.CopyWithPrivateKey(key);
+    }
+
+    private static X509Chain BuildChain(X509Certificate2 certificate, X509Certificate2 trustedRoot = null)
     {
         var chain = new X509Chain();
         chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-        // The certificate is self-signed, so the chain is not trusted but still holds it
+        if (trustedRoot is not null)
+        {
+            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+            chain.ChainPolicy.CustomTrustStore.Add(trustedRoot);
+        }
+        // A self-signed certificate builds an untrusted chain that still holds it
         chain.Build(certificate);
         return chain;
     }

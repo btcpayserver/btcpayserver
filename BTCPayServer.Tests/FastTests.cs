@@ -2497,6 +2497,27 @@ bc1qfzu57kgu5jthl934f9xrdzzx8mmemx7gn07tf0grnvz504j6kzusu2v0ku
         }
 
         [Fact]
+        public async Task CoinDCXSplitsMarketsOnTheQuoteCurrency()
+        {
+            var ticker = new JArray(
+                new JObject { ["market"] = "BTCINR", ["bid"] = "9000000", ["ask"] = "9100000" },
+                new JObject { ["market"] = "USDTINR", ["bid"] = "88.1", ["ask"] = "88.3" },
+                new JObject { ["market"] = "USDCINR", ["bid"] = "87.9", ["ask"] = "88.2" },
+                new JObject { ["market"] = "MATICINR", ["bid"] = "20.1", ["ask"] = "20.2" },
+                new JObject { ["market"] = "ETHUSDT", ["bid"] = "3000", ["ask"] = "3001" },
+                new JObject { ["market"] = "XRPBTC", ["bid"] = "0.00002", ["ask"] = "0.000021" });
+            using var httpClient = new HttpClient(new TestHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(ticker.ToString(), Encoding.UTF8, "application/json")
+            }));
+            var rates = await new CoinDCXRateProvider(httpClient).GetRatesAsync(default);
+            var pairs = rates.Select(r => r.CurrencyPair.ToString()).ToArray();
+
+            Assert.Equal(new[] { "BTC_INR", "USDT_INR", "USDC_INR", "MATIC_INR", "ETH_USDT", "XRP_BTC" }, pairs);
+            Assert.Equal(88.1m, rates.Single(r => r.CurrencyPair == new CurrencyPair("USDT", "INR")).BidAsk.Bid);
+        }
+
+        [Fact]
         public void CanParseRateRules()
         {
             var pair = CurrencyPair.Parse("USD_EMAT_IC");

@@ -201,13 +201,13 @@ public class UISubscriberPortalController(
                     }
                     catch (BitpayHttpException ex)
                     {
-                        Logs.PayServer.LogWarning("Subscriber portal {PortalSessionId} could not create a credit invoice: {Error}", session.Id, ex.Message);
                         TempData.SetStatusMessageModel(new StatusMessageModel
                         {
                             Message = StringLocalizer["The invoice could not be created. Please contact the merchant."],
                             Severity = StatusMessageModel.StatusSeverity.Error,
                             AllowDismiss = true
                         });
+                        Logs.PayServer.LogWarning("Subscriber {SubscriberId} could not create a credit invoice: {Error}", session.SubscriberId, ex.Message);
                         return RedirectToPlanCheckout(portalSessionId);
                     }
                     break;

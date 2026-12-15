@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using BTCPayServer.Abstractions.Extensions;
@@ -43,7 +43,7 @@ public class UISubscriptionControllerBase(
         {
             TempData.SetStatusMessageModel(new StatusMessageModel
             {
-                Html = ex.Message.Replace("\n", "<br />", StringComparison.OrdinalIgnoreCase),
+                Message = "The invoice could not be created. Please contact the merchant.",
                 Severity = StatusMessageModel.StatusSeverity.Error,
                 AllowDismiss = true
             });

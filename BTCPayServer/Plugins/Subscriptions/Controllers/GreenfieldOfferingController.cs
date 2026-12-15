@@ -21,6 +21,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NicolasDorier.RateLimits;
 using Newtonsoft.Json.Linq;
+using BTCPayServer.Logging;
+using Microsoft.Extensions.Logging;
 
 namespace BTCPayServer.Plugins.Subscriptions.Controllers
 {
@@ -33,7 +35,7 @@ namespace BTCPayServer.Plugins.Subscriptions.Controllers
         IAuthorizationService authorizationService,
         SubscriptionHostedService subscriptionHostedService,
         CurrencyNameTable currencyNameTable,
-        AppService appService) : ControllerBase
+        AppService appService, Logs logs) : ControllerBase
     {
         private const int MaxMetadataLength = 64 * 1024;
         private const int MaxFeatures = 100;
@@ -487,7 +489,8 @@ namespace BTCPayServer.Plugins.Subscriptions.Controllers
             }
             catch (BitpayHttpException ex)
             {
-                return this.CreateAPIError(400, "invoice-creation-error", ex.Message);
+                logs.PayServer.LogWarning("Plan checkout {PlanCheckoutId} could not create an invoice: {Error}", planCheckoutId, ex.Message);
+                return this.CreateAPIError(400, "invoice-creation-error", "The invoice could not be created. Please contact the merchant.");
             }
             ctx.ChangeTracker.Clear();
             return await GetPlanCheckout(planCheckoutId);

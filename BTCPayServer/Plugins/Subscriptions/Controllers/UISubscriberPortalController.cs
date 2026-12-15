@@ -200,7 +200,7 @@ public class UISubscriberPortalController(
                     {
                         TempData.SetStatusMessageModel(new StatusMessageModel
                         {
-                            Html = ex.Message.Replace("\n", "<br />", StringComparison.OrdinalIgnoreCase),
+                            Message = "The invoice could not be created. Please contact the merchant.",
                             Severity = StatusMessageModel.StatusSeverity.Error,
                             AllowDismiss = true
                         });

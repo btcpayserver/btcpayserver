@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using NicolasDorier.RateLimits;
 using static BTCPayServer.Services.Stores.StoreRepository;
 
 namespace BTCPayServer.Controllers.Greenfield
@@ -50,6 +51,7 @@ namespace BTCPayServer.Controllers.Greenfield
 
         [Authorize(Policy = Policies.CanModifyStoreSettings, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         [HttpPost("~/api/v1/stores/{storeId}/users/{idOrEmail}/invitation")]
+        [RateLimitsFilter(ZoneLimits.Register, Scope = RateLimitsScope.RemoteAddress)]
         public async Task<IActionResult> ResendStoreInvitation(string storeId, string idOrEmail)
         {
             var user = await userManager.FindByIdOrEmail(idOrEmail);
@@ -104,6 +106,7 @@ namespace BTCPayServer.Controllers.Greenfield
 
         [Authorize(Policy = Policies.CanModifyStoreSettings, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         [HttpPost("~/api/v1/stores/{storeId}/users")]
+        [RateLimitsFilter(ZoneLimits.Register, Scope = RateLimitsScope.RemoteAddress)]
         public async Task<IActionResult> AddStoreUser(string storeId, AddStoreUserDataRequest request)
         {
             var requireInvitation = request.RequireInvitation ?? true;

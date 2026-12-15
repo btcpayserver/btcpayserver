@@ -19,6 +19,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
+using BTCPayServer.Logging;
+using Microsoft.Extensions.Logging;
 using static BTCPayServer.Plugins.Subscriptions.SubscriptionHostedService;
 
 namespace BTCPayServer.Plugins.Subscriptions.Controllers;
@@ -33,7 +35,8 @@ public class UISubscriberPortalController(
     IStringLocalizer stringLocalizer,
     SubscriptionHostedService subsService,
     DisplayFormatter displayFormatter,
-    UriResolver uriResolver) : UISubscriptionControllerBase(dbContextFactory, linkGenerator, stringLocalizer, subsService)
+    UriResolver uriResolver,
+    Logs logs) : UISubscriptionControllerBase(dbContextFactory, linkGenerator, stringLocalizer, subsService, logs)
 {
     [HttpGet]
     public async Task<IActionResult> SubscriberPortal(string portalSessionId, string? planCheckoutId = null, string? anchor = null, CancellationToken cancellationToken = default)
@@ -198,9 +201,10 @@ public class UISubscriberPortalController(
                     }
                     catch (BitpayHttpException ex)
                     {
+                        Logs.PayServer.LogWarning("Subscriber portal {PortalSessionId} could not create a credit invoice: {Error}", session.Id, ex.Message);
                         TempData.SetStatusMessageModel(new StatusMessageModel
                         {
-                            Message = "The invoice could not be created. Please contact the merchant.",
+                            Message = StringLocalizer["The invoice could not be created. Please contact the merchant."],
                             Severity = StatusMessageModel.StatusSeverity.Error,
                             AllowDismiss = true
                         });

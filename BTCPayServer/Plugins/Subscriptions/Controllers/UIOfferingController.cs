@@ -27,6 +27,8 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Newtonsoft.Json;
+using BTCPayServer.Logging;
+using Microsoft.Extensions.Logging;
 using DisplayFormatter = BTCPayServer.Services.DisplayFormatter;
 
 namespace BTCPayServer.Plugins.Subscriptions.Controllers;
@@ -45,8 +47,9 @@ public partial class UIOfferingController(
     BTCPayServerEnvironment env,
     DisplayFormatter displayFormatter,
     EmailSenderFactory emailSenderFactory,
-    EmailTriggerViewModels emailTriggers
-) : UISubscriptionControllerBase(dbContextFactory, linkGenerator, stringLocalizer, subsService)
+    EmailTriggerViewModels emailTriggers,
+    Logs logs
+) : UISubscriptionControllerBase(dbContextFactory, linkGenerator, stringLocalizer, subsService, logs)
 {
     [HttpPost("stores/{storeId}/offerings/{offeringId}/new-subscriber")]
     [Authorize(Policy = SubscriptionsPolicies.CanManageSubscribers, AuthenticationSchemes = AuthenticationSchemes.Cookie)]

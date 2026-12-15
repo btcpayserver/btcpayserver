@@ -15,6 +15,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Localization;
 using NicolasDorier.RateLimits;
+using BTCPayServer.Logging;
+using Microsoft.Extensions.Logging;
 
 namespace BTCPayServer.Plugins.Subscriptions.Controllers;
 
@@ -30,8 +32,9 @@ public class UIPlanCheckoutController(
     IStringLocalizer stringLocalizer,
     TranslationsAccessor translationsAccessor,
     SubscriptionHostedService subsService,
-    CallbackGenerator callbackGenerator)
-    : UISubscriptionControllerBase(dbContextFactory, linkGenerator, stringLocalizer, subsService)
+    CallbackGenerator callbackGenerator,
+    Logs logs)
+    : UISubscriptionControllerBase(dbContextFactory, linkGenerator, stringLocalizer, subsService, logs)
 {
     [HttpGet]
     public async Task<IActionResult> PlanCheckout(string planCheckoutId)

@@ -4,9 +4,11 @@ using System.Threading.Tasks;
 using BTCPayServer.Abstractions.Extensions;
 using BTCPayServer.Abstractions.Models;
 using BTCPayServer.Data;
+using BTCPayServer.Logging;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging;
 
 namespace BTCPayServer.Plugins.Subscriptions.Controllers;
 
@@ -14,12 +16,14 @@ public class UISubscriptionControllerBase(
     ApplicationDbContextFactory dbContextFactory,
     LinkGenerator linkGenerator,
     IStringLocalizer stringLocalizer,
-    SubscriptionHostedService subsService) : Controller
+    SubscriptionHostedService subsService,
+    Logs logs) : Controller
 {
     public ApplicationDbContextFactory DbContextFactory { get; } = dbContextFactory;
     public SubscriptionHostedService SubsService { get; } = subsService;
     protected IStringLocalizer StringLocalizer => stringLocalizer;
     protected LinkGenerator LinkGenerator => linkGenerator;
+    protected Logs Logs => logs;
     [NonAction]
     public RedirectResult RedirectToInvoiceCheckout(string invoiceId) => Redirect(linkGenerator.InvoiceCheckoutLink(invoiceId, Request.GetRequestBaseUrl()));
 
@@ -41,9 +45,10 @@ public class UISubscriptionControllerBase(
         catch (InvalidOperationException) { }
         catch (BitpayHttpException ex)
         {
+            Logs.PayServer.LogWarning("Error occurred while creating invoice: {0}", ex.Message);
             TempData.SetStatusMessageModel(new StatusMessageModel
             {
-                Message = "The invoice could not be created. Please contact the merchant.",
+                Message = StringLocalizer["The invoice could not be created. Please contact the merchant."],
                 Severity = StatusMessageModel.StatusSeverity.Error,
                 AllowDismiss = true
             });

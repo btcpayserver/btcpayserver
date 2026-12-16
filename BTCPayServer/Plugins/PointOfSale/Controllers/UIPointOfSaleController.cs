@@ -105,6 +105,9 @@ namespace BTCPayServer.Plugins.PointOfSale.Controllers
             if (app == null)
                 return NotFound();
             var settings = app.GetSettings<PointOfSaleSettings>();
+            // Older apps may have longer labels that would be rendered once per item.
+            settings.ButtonText = settings.ButtonText.Truncate(PointOfSaleSettings.MaxButtonTextLength);
+            settings.CustomButtonText = settings.CustomButtonText.Truncate(PointOfSaleSettings.MaxButtonTextLength);
             var numberFormatInfo = _appService.Currencies.GetNumberFormatInfo(settings.Currency) ??
                                    _appService.Currencies.GetNumberFormatInfo("USD");
             double step = Math.Pow(10, -numberFormatInfo.CurrencyDecimalDigits);
@@ -258,7 +261,9 @@ namespace BTCPayServer.Plugins.PointOfSale.Controllers
 
             if (email?.Length > LengthLimits.MaxEmailLength ||
                 orderId?.Length > LengthLimits.MaxOrderIdLength ||
-                redirectUrl?.Length > LengthLimits.MaxUrlLength)
+                redirectUrl?.Length > LengthLimits.MaxUrlLength ||
+                posData?.Length > LengthLimits.MaxCheckoutJsonLength ||
+                formResponse?.Length > LengthLimits.MaxCheckoutJsonLength)
                 return Error(StringLocalizer["The order details are too long"]);
 
             var settings = app.GetSettings<PointOfSaleSettings>();

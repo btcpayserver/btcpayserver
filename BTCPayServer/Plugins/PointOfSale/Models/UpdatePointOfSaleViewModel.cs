@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using BTCPayServer.Data;
+using BTCPayServer.Services.Apps;
 using BTCPayServer.Validation;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
@@ -65,11 +66,11 @@ namespace BTCPayServer.Plugins.PointOfSale.Models
         public string RedirectUrl { get; set; }
 
         [Required]
-        [MaxLength(30)]
+        [MaxLength(PointOfSaleSettings.MaxButtonTextLength)]
         [Display(Name = "Text to display on each button for items with a specific price")]
         public string ButtonText { get; set; }
         [Required]
-        [MaxLength(30)]
+        [MaxLength(PointOfSaleSettings.MaxButtonTextLength)]
         [Display(Name = "Text to display on buttons allowing the user to enter a custom amount")]
         public string CustomButtonText { get; set; }
         [Required]

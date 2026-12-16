@@ -32,7 +32,8 @@ namespace BTCPayServer.Controllers
         }
 
         [HttpPost("/notifications/settings")]
-        public async Task<IActionResult> NotificationSettings(NotificationSettingsViewModel vm, string command)
+        public async Task<IActionResult> NotificationSettings(NotificationSettingsViewModel vm, string command,
+            [FromServices] IEnumerable<INotificationHandler> notificationHandlers)
         {
             var user = await _userManager.GetUserAsync(User);
             if (command == "disable-all")
@@ -43,9 +44,11 @@ namespace BTCPayServer.Controllers
             {
                 user.DisabledNotifications = "";
             }
-            else if (command == "update")
+            else if (command == "update" && vm.DisabledNotifications is not null)
             {
-                var disabled = vm.DisabledNotifications.Where(item => !item.Selected).Select(item => item.Value)
+                var requested = vm.DisabledNotifications.Where(item => !item.Selected).Select(item => item.Value);
+                var disabled = notificationHandlers.SelectMany(handler => handler.Meta.Select(item => item.identifier))
+                    .Intersect(requested, StringComparer.OrdinalIgnoreCase)
                     .ToArray();
                 user.DisabledNotifications = disabled.Any()
                     ? string.Join(';', disabled) + ";"

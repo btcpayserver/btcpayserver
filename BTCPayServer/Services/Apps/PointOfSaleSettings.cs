@@ -97,6 +97,7 @@ namespace BTCPayServer.Services.Apps
         public bool ShowCategories { get; set; }
         public bool EnableTips { get; set; }
         public string FormId { get; set; }
+        public const int MaxButtonTextLength = 30;
         public const string BUTTON_TEXT_DEF = "Buy for {0}";
         public string ButtonText { get; set; } = BUTTON_TEXT_DEF;
         public const string CUSTOM_BUTTON_TEXT_DEF = "Pay";

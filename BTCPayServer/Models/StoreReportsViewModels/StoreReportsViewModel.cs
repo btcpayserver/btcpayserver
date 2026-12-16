@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using BTCPayServer.Client.Models;
-using BTCPayServer.Controllers.GreenField;
 using BTCPayServer.Payments;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
@@ -15,6 +14,8 @@ public class StoreReportsViewModel : BasePagingViewModel
     [BindNever]
     public List<string> AvailableViews { get; set; } = [];
     [BindNever]
+    public Dictionary<string, string> MissingPermissions { get; } = [];
+    [BindNever]
     public StoreReportResponse Result { get; set; }
     public string ViewName { get; set; }
     public override int CurrentPageCount => Result?.Data?.Count ?? 0;
@@ -22,8 +23,8 @@ public class StoreReportsViewModel : BasePagingViewModel
     protected override void AddUIFilters(SearchString search)
     {
         base.AddUIFilters(search);
-        if (!search.ContainsFilter("view"))
-            search.SetFilter("view", ViewName ?? GreenfieldReportsController.DefaultReport);
+        if (ViewName is not null && !search.ContainsFilter("view"))
+            search.SetFilter("view", ViewName);
         // By default, search should be thismonth
         if (FilterCommand == "alltime")
         {

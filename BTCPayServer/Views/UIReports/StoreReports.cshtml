@@ -6,7 +6,7 @@
 @{
     ViewData.SetLayoutModel(new(nameof(StoreNavPages.Reporting), StringLocalizer["Reporting"]));
     Csp.UnsafeEval();
-    var selectedView = Model.Search.GetFilterString("view") ?? Model.AvailableViews.FirstOrDefault();
+    var selectedView = Model.Result?.ReportName;
 }
 
 @section PageHeadContent
@@ -37,11 +37,14 @@
             <vc:icon symbol="info" />
         </a>
     </h2>
-    <div>
-        <a cheat-mode="true" class="btn btn-outline-info text-nowrap" asp-action="StoreReports" asp-route-fakeData="true"
-           asp-route-searchTerm="@Model.SearchTerm" asp-route-searchText="@Model.SearchText">Create fake data</a>
-        <button id="page-primary" class="btn btn-primary text-nowrap" type="button" data-action="exportCSV" text-translate="true">Export</button>
-    </div>
+    @if (Model.Result is not null)
+    {
+        <div>
+            <a cheat-mode="true" class="btn btn-outline-info text-nowrap" asp-action="StoreReports" asp-route-fakeData="true"
+               asp-route-searchTerm="@Model.SearchTerm" asp-route-searchText="@Model.SearchText">Create fake data</a>
+            <button id="page-primary" class="btn btn-primary text-nowrap" type="button" data-action="exportCSV" text-translate="true">Export</button>
+        </div>
+    }
 </div>
 <div class="row">
     <div class="col-xl-8 col-xxl-constrain">
@@ -50,20 +53,40 @@
             <input id="SearchTerm" name="SearchTerm" class="search-string-input__term" type="hidden" value="@Model.SearchTerm" />
             <input name="SearchText" type="hidden" value="@Model.SearchText" />
             <div class="dropdown" id="ReportViewDropdown">
-                <button id="ReportViewOptionsToggle" class="btn btn-secondary dropdown-toggle dropdown-toggle-custom-caret" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                    @StringLocalizer["Report: {0}", selectedView ?? ""]
+                <button id="ReportViewOptionsToggle" class="btn btn-secondary dropdown-toggle dropdown-toggle-custom-caret" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                    @(selectedView is null ? StringLocalizer["Reports"] : StringLocalizer["Report: {0}", selectedView])
                 </button>
                 <div class="dropdown-menu" aria-labelledby="ReportViewOptionsToggle">
-                    @foreach (var v in Model.AvailableViews)
+                    @foreach (var report in Model.AvailableViews)
                     {
-                        <button type="submit" name="FilterCommand" value="set:view=@v" class="dropdown-item @(selectedView == v ? "custom-active" : string.Empty)">@v</button>
+                        if (Model.MissingPermissions.TryGetValue(report, out var permission))
+                        {
+                            <button type="button" class="dropdown-item text-secondary d-flex align-items-center justify-content-between gap-2"
+                                    aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="right"
+                                    title="@StringLocalizer["Requires the “{0}” permission.", permission]">
+                                @report <vc:icon symbol="lock" />
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="submit" name="FilterCommand" value="set:view=@report" class="dropdown-item @(selectedView == report ? "custom-active" : string.Empty)">@report</button>
+                        }
                     }
                 </div>
             </div>
-            <vc:date-range-selector search="Model.Search" show-all-time="false" custom-range-title='@StringLocalizer["Filter reports by Custom Range"].Value'></vc:date-range-selector>
+            @if (Model.Result is not null)
+            {
+                <vc:date-range-selector search="Model.Search" show-all-time="false" custom-range-title='@StringLocalizer["Filter reports by Custom Range"].Value'></vc:date-range-selector>
+            }
         </form>
     </div>
 </div>
+
+@if (Model.Result is null && Model.Search.GetExplicitTimeZone() is not null)
+{
+    <p text-translate="true">You don’t have permission to run any reports. Open the Reports menu to see which permissions you need.</p>
+    return;
+}
 
 <div id="app" v-cloak class="w-100-fixed">
     <div v-if="srv.charts && srv.charts.some(hasChartData)" id="charts" class="d-flex flex-wrap mb-3">

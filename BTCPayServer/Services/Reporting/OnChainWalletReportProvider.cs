@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using BTCPayServer.Data;
 using BTCPayServer.Payments.Bitcoin;
+using BTCPayServer.Plugins.Wallets;
 using BTCPayServer.Rating;
 using BTCPayServer.Services.Invoices;
 using BTCPayServer.Services.Stores;
@@ -25,6 +26,7 @@ public class OnChainWalletReportProvider(
     : ReportProvider
 {
     public override string Name => "Wallets";
+    public override string RequiredPolicy => WalletPolicies.CanViewWallet;
 
     ViewDefinition CreateViewDefinition()
     {

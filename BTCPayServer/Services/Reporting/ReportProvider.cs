@@ -11,6 +11,7 @@ namespace BTCPayServer.Services.Reporting
             return true;
         }
         public abstract string Name { get; }
+        public virtual string? RequiredPolicy => null;
         public abstract Task Query(QueryContext queryContext, CancellationToken cancellation);
     }
 }

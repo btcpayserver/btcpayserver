@@ -21,6 +21,7 @@ using BTCPayServer.Payments;
 using BTCPayServer.Payments.Lightning;
 using BTCPayServer.PayoutProcessors;
 using BTCPayServer.PayoutProcessors.Lightning;
+using BTCPayServer.Plugins.Subscriptions;
 using BTCPayServer.Plugins.Wallets;
 using BTCPayServer.Plugins.PointOfSale.Controllers;
 using BTCPayServer.Services;
@@ -85,11 +86,33 @@ namespace BTCPayServer.Tests
             user.GrantAccess();
             user.RegisterDerivationScheme("BTC");
 
-            var reportClient = await user.CreateClient(Policies.CanViewReports);
-            var reportNames = (await reportClient.GetStoreReports(user.StoreId)).ToArray();
-            Assert.Contains("Invoices", reportNames);
+            var listClient = await user.CreateClient(Policies.CanViewReports);
+            var reportNames = (await listClient.GetStoreReports(user.StoreId)).ToArray();
             Assert.Equal(reportNames.OrderBy(name => name, StringComparer.OrdinalIgnoreCase), reportNames);
 
+            var reportsByPermission = new Dictionary<string, string[]>
+            {
+                [Policies.CanViewInvoices] = ["Invoices", "Payments", "Sales"],
+                [Policies.CanViewPaymentRequests] = ["Requests"],
+                [Policies.CanViewPayouts] = ["Payouts"],
+                [Policies.CanViewPullPayments] = ["Refunds"],
+                [WalletPolicies.CanViewWallet] = ["Wallets"],
+                [SubscriptionsPolicies.CanManageSubscribers] = ["Subscribers", "Credit History"]
+            };
+            foreach (var (permission, names) in reportsByPermission)
+            {
+                var client = await user.CreateClient(Policies.CanViewReports, permission);
+                foreach (var name in names)
+                {
+                    Assert.Contains(name, reportNames);
+                    var request = new StoreReportRequest { Search = $"view:{name},daterange:today,timezone:UTC" };
+                    await AssertPermissionError(permission, () => listClient.RunStoreReport(user.StoreId, request));
+                    Assert.Equal(name, (await client.RunStoreReport(user.StoreId, request)).ReportName);
+                }
+            }
+
+            var reportClient = await user.CreateClient(Policies.CanViewReports,
+                Permission.Create(Policies.CanViewInvoices, user.StoreId).ToString());
             var invoiceClient = await user.CreateClient(Policies.CanCreateInvoice, Policies.CanModifyInvoices);
             var invoice = await invoiceClient.CreateInvoice(user.StoreId, new CreateInvoiceRequest
             {
@@ -158,6 +181,10 @@ namespace BTCPayServer.Tests
                 {
                     Search = "view:Invoices,startdate:2026-02-01T00:00:00Z,enddate:2026-01-01T00:00:00Z"
                 }));
+
+            var otherStore = await (await user.CreateClient()).CreateStore(new CreateStoreRequest { Name = "Other store" });
+            await AssertPermissionError(Policies.CanViewInvoices, () => reportClient.RunStoreReport(otherStore.Id,
+                new StoreReportRequest { Search = "view:Invoices,daterange:today,timezone:UTC" }));
         }
 
         [Fact(Timeout = TestTimeout)]

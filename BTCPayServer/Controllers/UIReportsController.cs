@@ -27,7 +27,8 @@ public partial class UIReportsController : Controller
         DisplayFormatter displayFormatter,
         BTCPayServerEnvironment env,
         BTCPayNetworkProvider networkProvider,
-        TransactionLinkProviders transactionLinkProviders)
+        TransactionLinkProviders transactionLinkProviders,
+        PermissionService permissionService)
     {
         Api = api;
         ReportService = reportService;
@@ -36,9 +37,11 @@ public partial class UIReportsController : Controller
         NetworkProvider = networkProvider;
         DisplayFormatter = displayFormatter;
         TransactionLinkProviders = transactionLinkProviders;
+        PermissionService = permissionService;
     }
     private BTCPayNetworkProvider NetworkProvider { get; }
     private DisplayFormatter DisplayFormatter { get; }
+    private PermissionService PermissionService { get; }
     public GreenfieldReportsController Api { get; }
     public ReportService ReportService { get; }
     public BTCPayServerEnvironment Env { get; }
@@ -60,7 +63,26 @@ public partial class UIReportsController : Controller
             return model.Redirect(Request);
         if (search.GetExplicitTimeZone() is null)
             return View(model);
-        var result = await Api.StoreReports(storeId, search, cancellation);
+
+        foreach (var report in ReportService.ReportProviders.Values.Where(r => r.IsAvailable()).OrderBy(r => r.Name))
+        {
+            model.AvailableViews.Add(report.Name);
+            if (await Api.GetMissingPermission(User, storeId, report) is { } policy)
+                model.MissingPermissions[report.Name] = PermissionService.TryGetDefinition(policy)?.Display.Title ?? policy;
+        }
+
+        if (search.GetFilterString("view") is null)
+        {
+            var allowed = model.AvailableViews.Where(name => !model.MissingPermissions.ContainsKey(name));
+            var defaultView = allowed.FirstOrDefault(name => name == GreenfieldReportsController.DefaultReport) ?? allowed.FirstOrDefault();
+            if (defaultView is null)
+                return View(model);
+            search.SetFilter("view", defaultView);
+        }
+
+        var result = await Api.StoreReports(User, storeId, search, cancellation);
+        if (result is ObjectResult { StatusCode: 403 })
+            return Forbid();
         if (result is not ObjectResult { Value: StoreReportResponse reportResponse })
             return result;
 
@@ -69,11 +91,6 @@ public partial class UIReportsController : Controller
 
         model.InvoiceTemplateUrl = Url.Action(nameof(UIInvoiceController.Invoice), "UIInvoice", new { invoiceId = "INVOICE_ID" });
         model.ExplorerTemplateUrls = TransactionLinkProviders.ToDictionary(p => p.Key, p => p.Value.BlockExplorerLink?.Replace("{0}", "TX_ID"));
-        model.AvailableViews = ReportService.ReportProviders
-            .Values
-            .Where(r => r.IsAvailable())
-            .Select(k => k.Name)
-            .OrderBy(k => k).ToList();
         model.Result = reportResponse;
         return View(model);
     }

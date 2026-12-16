@@ -12,6 +12,7 @@ namespace BTCPayServer.Plugins.Subscriptions;
 
 public class SubscribersReportProvider(ApplicationDbContextFactory dbContextFactory, DisplayFormatter displayFormatter) : ReportProvider
 {
+    public override string? RequiredPolicy => SubscriptionsPolicies.CanManageSubscribers;
     public override string Name => "Subscribers";
 
     public override async Task Query(QueryContext queryContext, CancellationToken cancellation)
@@ -69,6 +70,7 @@ public class SubscribersReportProvider(ApplicationDbContextFactory dbContextFact
 
 public class SubscriberCreditHistoryReportProvider(ApplicationDbContextFactory dbContextFactory, DisplayFormatter displayFormatter) : ReportProvider
 {
+    public override string? RequiredPolicy => SubscriptionsPolicies.CanManageSubscribers;
     public override string Name => "Credit History";
 
     public override async Task Query(QueryContext queryContext, CancellationToken cancellation)

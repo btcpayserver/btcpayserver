@@ -124,6 +124,11 @@ namespace BTCPayServer.Controllers
 
             if (user.RequiresApproval && viewModel.Approved.HasValue && user.Approved != viewModel.Approved.Value)
             {
+                if (!viewModel.Approved.Value && await _userService.IsUserTheOnlyOneAdmin(CreateLoginContext(user)))
+                {
+                    TempData[WellKnownTempData.ErrorMessage] = StringLocalizer["This is the only admin, so they can't be unapproved until another admin is added."].Value;
+                    return View(viewModel);
+                }
                 var loginLink = _callbackGenerator.ForLogin(user);
                 approvalStatusChanged = await _userService.SetUserApproval(user.Id, viewModel.Approved.Value, loginLink);
             }
@@ -419,6 +424,11 @@ namespace BTCPayServer.Controllers
             if (user == null)
                 return NotFound();
 
+            if (!approved && await _userService.IsUserTheOnlyOneAdmin(CreateLoginContext(user)))
+            {
+                return View("Confirm", new ConfirmModel(StringLocalizer["Unapprove user"],
+                    StringLocalizer["Unable to proceed: As the user <strong>{0}</strong> is the last enabled admin, it cannot be unapproved.", Html.Encode(user.Email)]));
+            }
             return View("Confirm", new ConfirmModel(
                 approved ? StringLocalizer["Approve user"] : StringLocalizer["Unapprove user"],
                 approved
@@ -434,6 +444,11 @@ namespace BTCPayServer.Controllers
             if (user == null)
                 return NotFound();
 
+            if (!approved && await _userService.IsUserTheOnlyOneAdmin(CreateLoginContext(user)))
+            {
+                TempData[WellKnownTempData.ErrorMessage] = StringLocalizer["User was the last enabled admin and could not be unapproved."].Value;
+                return RedirectToAction(nameof(ListUsers));
+            }
             var loginLink = _callbackGenerator.ForLogin(user);
             await _userService.SetUserApproval(userId, approved, loginLink);
 

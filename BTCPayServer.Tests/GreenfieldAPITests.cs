@@ -4389,6 +4389,23 @@ namespace BTCPayServer.Tests
             });
             Assert.Equal("User is already unapproved", err.APIError.Message);
 
+            var secondAdmin = tester.NewAccount();
+            await secondAdmin.GrantAccessAsync(true);
+            Assert.True(await adminClient.ApproveUser(secondAdmin.UserId, true, CancellationToken.None));
+            var secondAdminClient = await secondAdmin.CreateClient(Policies.Unrestricted);
+
+            // lock the original admin, so secondAdmin is the only one who can log in
+            Assert.True(await secondAdminClient.LockUser(admin.UserId, true, CancellationToken.None));
+            err = await AssertAPIError("cannot-unapprove-only-admin", async () =>
+            {
+                await secondAdminClient.ApproveUser(secondAdmin.UserId, false, CancellationToken.None);
+            });
+            Assert.True((await secondAdminClient.GetUserByIdOrEmail(secondAdmin.UserId)).Approved);
+
+            // with another enabled admin, unapproving works again
+            Assert.True(await secondAdminClient.LockUser(admin.UserId, false, CancellationToken.None));
+            Assert.True(await adminClient.ApproveUser(secondAdmin.UserId, false, CancellationToken.None));
+
             // reset policies to not require approval
             await settings.UpdateSetting(new PoliciesSettings { LockSubscription = false, RequiresUserApproval = false });
 

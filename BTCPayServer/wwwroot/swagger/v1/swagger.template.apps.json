@@ -787,12 +787,14 @@
                             },
                             "fixedAmountPayButtonText": {
                                 "type": "string",
+                                "maxLength": 30,
                                 "description": "Payment button text template for items with a set price",
                                 "example": "Buy for {0}",
                                 "nullable": true
                             },
                             "customAmountPayButtonText": {
                                 "type": "string",
+                                "maxLength": 30,
                                 "description": "Payment button text which appears for items which allow user to input a custom amount",
                                 "example": "Pay",
                                 "nullable": true

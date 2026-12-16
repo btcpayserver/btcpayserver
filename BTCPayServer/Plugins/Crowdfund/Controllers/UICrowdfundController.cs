@@ -121,6 +121,8 @@ namespace BTCPayServer.Plugins.Crowdfund.Controllers
                 return NotFound("Email is too long");
             if (request.RedirectUrl?.Length > LengthLimits.MaxUrlLength)
                 return NotFound("Redirect URL is too long");
+            if (formResponse?.Length > LengthLimits.MaxCheckoutJsonLength)
+                return NotFound("Form response is too long");
 
             var info = await GetAppInfo(appId);
             if (!isAdmin &&

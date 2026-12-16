@@ -463,6 +463,12 @@ namespace BTCPayServer.Controllers.Greenfield
 
         private void ValidatePOSAppRequest(PointOfSaleAppRequest request)
         {
+            const int maxLength = PointOfSaleSettings.MaxButtonTextLength;
+            if (request.FixedAmountPayButtonText?.Length > maxLength)
+                ModelState.AddModelError(nameof(request.FixedAmountPayButtonText), $"Button text must be at most {maxLength} characters.");
+            if (request.CustomAmountPayButtonText?.Length > maxLength)
+                ModelState.AddModelError(nameof(request.CustomAmountPayButtonText), $"Button text must be at most {maxLength} characters.");
+
             if (request.Currency != null && _currencies.GetCurrencyData(request.Currency, false) == null)
             {
                 ModelState.AddModelError(nameof(request.Currency), "Invalid currency");

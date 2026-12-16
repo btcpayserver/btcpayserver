@@ -127,7 +127,7 @@ namespace BTCPayServer.Controllers
                 if (!viewModel.Approved.Value && await _userService.IsUserTheOnlyOneAdmin(CreateLoginContext(user)))
                 {
                     TempData[WellKnownTempData.ErrorMessage] = StringLocalizer["This is the only admin, so they can't be unapproved until another admin is added."].Value;
-                    return View(viewModel);
+                    return RedirectToAction(nameof(User), new { userId });
                 }
                 var loginLink = _callbackGenerator.ForLogin(user);
                 approvalStatusChanged = await _userService.SetUserApproval(user.Id, viewModel.Approved.Value, loginLink);

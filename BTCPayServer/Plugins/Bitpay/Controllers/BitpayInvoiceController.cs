@@ -153,9 +153,12 @@ public class BitpayInvoiceController : ControllerBase
         entity.Metadata.OrderId = invoice.OrderId;
         entity.Metadata.PosDataLegacy = invoice.PosData;
         entity.ServerUrl = serverUrl;
-        entity.FullNotifications = invoice.FullNotifications || invoice.ExtendedNotifications;
-        entity.ExtendedNotifications = invoice.ExtendedNotifications;
-        entity.NotificationURLTemplate = invoice.NotificationURL;
+        if (User.Identity?.AuthenticationType == Security.BitpayAuthenticationTypes.SinAuthentication)
+        {
+            entity.FullNotifications = invoice.FullNotifications || invoice.ExtendedNotifications;
+            entity.ExtendedNotifications = invoice.ExtendedNotifications;
+            entity.NotificationURLTemplate = invoice.NotificationURL;
+        }
         if (additionalTags != null)
             entity.InternalTags.AddRange(additionalTags);
         FillBuyerInfo(invoice, entity);

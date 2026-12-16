@@ -26,7 +26,7 @@ var dictionary = {
     en: {
         attributes: {
             price: 'Price', checkoutDesc: 'Checkout Description', orderId: 'Order Id',
-            serverIpn: 'Server IPN', browserRedirect: 'Browser Redirect',
+            browserRedirect: 'Browser Redirect',
             payButtonImageUrl: "Pay Button Image Url"
         }
     }
@@ -109,14 +109,12 @@ function inputChanges(vueApp, event, buttonSize) {
     
     if (app) {
         if (srvModel.orderId) html += addInput("orderId", srvModel.orderId);
-        if (srvModel.serverIpn) html += addInput("notificationUrl", srvModel.serverIpn);
         if (srvModel.browserRedirect) html += addInput("redirectUrl", srvModel.browserRedirect);
         if (srvModel.appChoiceKey) html += addInput("choiceKey", srvModel.appChoiceKey);
     } else {
         if (srvModel.useModal) html += addInput("jsonResponse", true);
         if (srvModel.orderId) html += addInput("orderId", srvModel.orderId);
         if (srvModel.checkoutDesc) html += addInput("checkoutDesc", srvModel.checkoutDesc);
-        if (srvModel.serverIpn) html += addInput("serverIpn", srvModel.serverIpn);
         if (srvModel.browserRedirect) html += addInput("browserRedirect", srvModel.browserRedirect);
         if (srvModel.checkoutQueryString) html += addInput("checkoutQueryString", srvModel.checkoutQueryString);
     }
@@ -178,7 +176,7 @@ function inputChanges(vueApp, event, buttonSize) {
     const formData = new FormData(form);
     let url = new URL(form.getAttribute("action"));
     formData.forEach((value, key) => {
-        if (key !== "jsonResponse" && key !== "serverIpn" && key !== "notifyEmail" && key !== "notificationUrl") {
+        if (key !== "jsonResponse" && key !== "notifyEmail") {
             url.searchParams.append(key, value);
         }
     });

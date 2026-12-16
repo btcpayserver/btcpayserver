@@ -518,12 +518,16 @@ public class PullPaymentsTests(ITestOutputHelper helper) : UnitTestBase(helper)
 
             var reg = await db.GetBoltcardRegistration(issuerKey, uid);
             Assert.Equal((ppid, 1, 0), (reg!.PullPaymentId, reg.Counter, reg.Version));
-            await db.SetBoltcardResetState(issuerKey, uid);
+            var resetTap = new BoltcardPICCData(uid, 2);
+            var mac = Encoders.Hex.EncodeData(keys.AuthenticationKey.GetSunMac(resetTap));
+            Assert.NotNull(await db.TryResetBoltcard(issuerKey, reg, resetTap, mac));
             reg = await db.GetBoltcardRegistration(issuerKey, uid);
-            Assert.Equal((null, 0, 0), (reg!.PullPaymentId, reg.Counter, reg.Version));
+            Assert.Equal((ppid, 1, 0, true), (reg!.PullPaymentId, reg.Counter, reg.Version, reg.CanReprogram));
+            await Assert.ThrowsAsync<LNUrlException>(() => LNURL.LNURL.FetchInformation(boltcardUrl, s.Server.PayTester.HttpClient));
             await db.LinkBoltcardToPullPayment(ppid, issuerKey, uid);
+            Assert.Null(await db.TryResetBoltcard(issuerKey, reg, resetTap, mac));
             reg = await db.GetBoltcardRegistration(issuerKey, uid);
-            Assert.Equal((ppid, 0, 1), (reg!.PullPaymentId, reg.Counter, reg.Version));
+            Assert.Equal((ppid, 0, 1, false), (reg!.PullPaymentId, reg.Counter, reg.Version, reg.CanReprogram));
 
             await db.LinkBoltcardToPullPayment(ppid, issuerKey, uid);
             reg = await db.GetBoltcardRegistration(issuerKey, uid);
@@ -981,12 +985,11 @@ public class PullPaymentsTests(ITestOutputHelper helper) : UnitTestBase(helper)
         var card1Keys = new[] { card.K0, card.K1, card.K2, card.K3, card.K4 };
         Assert.All(card1Keys, Assert.NotNull);
 
-        var card2 = await client.RegisterBoltcard(test4.Id, new RegisterBoltcardRequest()
+        await AssertEx.AssertValidationError(["UID"], () => client.RegisterBoltcard(test4.Id, new RegisterBoltcardRequest()
         {
             UID = uid
-        });
-        Assert.Equal(0, card2.Version);
-        card2 = await client.RegisterBoltcard(test4.Id, new RegisterBoltcardRequest()
+        }));
+        var card2 = await client.RegisterBoltcard(test4.Id, new RegisterBoltcardRequest()
         {
             UID = uid,
             OnExisting = OnExistingBehavior.UpdateVersion
@@ -1004,31 +1007,73 @@ public class PullPaymentsTests(ITestOutputHelper helper) : UnitTestBase(helper)
                 Assert.DoesNotContain(card1Keys[i], card2Keys);
         }
 
-        var card3 = await client.RegisterBoltcard(test4.Id, new RegisterBoltcardRequest()
+        var other = await client.CreatePullPayment(storeId, new CreatePullPaymentRequest
         {
-            UID = uid,
-            OnExisting = OnExistingBehavior.KeepVersion
+            Name = "Other pull payment",
+            Amount = 1m,
+            Currency = "BTC",
+            PayoutMethods = ["BTC-LightningNetwork"]
         });
-        Assert.Equal(card2.Version, card3.Version);
-        var p = new byte[] { 0xc7 }.Concat(uid).Concat(new byte[8]).ToArray();
-        var card4 = await client.RegisterBoltcard(test4.Id, new RegisterBoltcardRequest()
+        var p = new byte[] { 0xc7 }.Concat(uid).Concat(new byte[] { 1, 0, 0, 0, 0, 0, 0, 0 }).ToArray();
+        var url = card2.LNURLW + $"?p={Encoders.Hex.EncodeData(AESKey.Parse(card2.K1).Encrypt(p))}";
+        string Tap(RegisterBoltcardResponse programmed) =>
+            url + $"&c={Encoders.Hex.EncodeData(AESKey.Parse(programmed.K2).GetSunMac(uid, 1))}";
+        var setup = new RegisterBoltcardRequest { UID = uid, OnExisting = OnExistingBehavior.UpdateVersion };
+        var reset = new RegisterBoltcardRequest { LNURLW = Tap(card2), OnExisting = OnExistingBehavior.Reset };
+        await AssertEx.AssertValidationError(["UID"], () => unauthenticated.RegisterBoltcard(other.Id, reset));
+        await AssertEx.AssertValidationError(["LNURLW"], () => unauthenticated.RegisterBoltcard(test4.Id, new RegisterBoltcardRequest
         {
-            OnExisting = OnExistingBehavior.KeepVersion,
-            LNURLW = card2.LNURLW + $"?p={Encoders.Hex.EncodeData(AESKey.Parse(card2.K1).Encrypt(p))}"
+            UID = uid, OnExisting = OnExistingBehavior.Reset
+        }));
+        await AssertEx.AssertValidationError(["LNURLW"], () => unauthenticated.RegisterBoltcard(test4.Id, new RegisterBoltcardRequest
+        {
+            LNURLW = url, OnExisting = OnExistingBehavior.Reset
+        }));
+        await AssertEx.AssertValidationError(["LNURLW"], () => unauthenticated.RegisterBoltcard(test4.Id, new RegisterBoltcardRequest
+        {
+            LNURLW = url + "&c=0000000000000000", OnExisting = OnExistingBehavior.Reset
+        }));
+        await AssertEx.AssertValidationError(["UID"], () => unauthenticated.RegisterBoltcard(other.Id, setup));
+        await AssertEx.AssertValidationError(["UID"], () => unauthenticated.RegisterBoltcard(other.Id, new RegisterBoltcardRequest
+        {
+            LNURLW = url, OnExisting = OnExistingBehavior.UpdateVersion
+        }));
+
+        // Retry an interrupted reset, including recovery when the card is one version behind.
+        var recovered = await unauthenticated.RegisterBoltcard(test4.Id, new RegisterBoltcardRequest
+        {
+            LNURLW = Tap(card), OnExisting = OnExistingBehavior.Reset
         });
-        Assert.Equal(card2.Version, card4.Version);
-        Assert.Equal(card2.K4, card4.K4);
+        Assert.Equal(card.K0, recovered.K0);
+        Assert.Equal(card.Version, recovered.Version);
+        var retried = await unauthenticated.RegisterBoltcard(test4.Id, reset);
+        Assert.Equal(card2.K0, retried.K0);
+        Assert.Equal(card2.Version, retried.Version);
+        await LNURL.LNURL.FetchInformation(new Uri(reset.LNURLW.Replace("lnurlw://", "http://")), tester.PayTester.HttpClient);
+        var moved = await unauthenticated.RegisterBoltcard(other.Id, setup);
+        Assert.Equal(2, moved.Version);
+        await AssertEx.AssertValidationError(["UID"], () => unauthenticated.RegisterBoltcard(test4.Id, setup));
+        await AssertEx.AssertValidationError(["UID"], () => unauthenticated.RegisterBoltcard(test4.Id, reset));
+
+#pragma warning disable CS0618 // Legacy clients use KeepVersion for reset.
+        var legacy = new RegisterBoltcardRequest { UID = uid, OnExisting = OnExistingBehavior.KeepVersion };
+#pragma warning restore CS0618
+        await AssertEx.AssertValidationError(["LNURLW"], () => unauthenticated.RegisterBoltcard(other.Id, legacy));
+        legacy.UID = null;
+        legacy.LNURLW = Tap(moved);
+        Assert.Equal(moved.K0, (await unauthenticated.RegisterBoltcard(other.Id, legacy)).K0);
+        Assert.Equal(3, (await unauthenticated.RegisterBoltcard(test4.Id, setup)).Version);
         // Can't define both properties
         await AssertEx.AssertValidationError(["LNURLW"], () => client.RegisterBoltcard(test4.Id, new RegisterBoltcardRequest()
         {
-            OnExisting = OnExistingBehavior.KeepVersion,
+            OnExisting = OnExistingBehavior.Reset,
             UID = uid,
             LNURLW = card2.LNURLW + $"?p={Encoders.Hex.EncodeData(AESKey.Parse(card2.K1).Encrypt(p))}"
         }));
         // p is malformed
         await AssertEx.AssertValidationError(["LNURLW"], () => client.RegisterBoltcard(test4.Id, new RegisterBoltcardRequest()
         {
-            OnExisting = OnExistingBehavior.KeepVersion,
+            OnExisting = OnExistingBehavior.Reset,
             UID = uid,
             LNURLW = card2.LNURLW + $"?p=lol"
         }));
@@ -1036,7 +1081,7 @@ public class PullPaymentsTests(ITestOutputHelper helper) : UnitTestBase(helper)
         p[0] = 0;
         await AssertEx.AssertValidationError(["LNURLW"], () => client.RegisterBoltcard(test4.Id, new RegisterBoltcardRequest()
         {
-            OnExisting = OnExistingBehavior.KeepVersion,
+            OnExisting = OnExistingBehavior.Reset,
             LNURLW = card2.LNURLW + $"?p={Encoders.Hex.EncodeData(AESKey.Parse(card2.K1).Encrypt(p))}"
         }));
         // Test with SATS denomination values

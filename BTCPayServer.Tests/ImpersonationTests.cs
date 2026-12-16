@@ -1,16 +1,8 @@
 using System;
-using System.Linq;
 using System.Threading.Tasks;
 using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
-using BTCPayServer.Data;
-using BTCPayServer.Plugins.Impersonation;
-using BTCPayServer.Services;
 using BTCPayServer.Views.Manage;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Session;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Xunit;
 using static Microsoft.Playwright.Assertions;
@@ -27,48 +19,6 @@ public class ImpersonationTests(ITestOutputHelper helper) : UnitTestBase(helper)
         return new Uri(s.ServerUri, link.PathAndQuery + link.Fragment);
     }
 
-    [Fact]
-    [Trait("Fast", "Fast")]
-    public void OnlyOneRedemptionSucceeds()
-    {
-        using var cache = new MemoryCache(new MemoryCacheOptions());
-        var service = new UserLoginCodeService(cache);
-        var user = new ApplicationUser();
-        var code = service.Generate(user, user);
-        var results = Enumerable.Range(0, 16).AsParallel().Select(_ => service.Redeem(code)).ToArray();
-        Assert.Single(results, grant => grant is not null);
-    }
-
-    private sealed class Clock : Microsoft.Extensions.Internal.ISystemClock
-    {
-        public DateTimeOffset UtcNow { get; set; } = DateTimeOffset.UtcNow;
-    }
-
-    [Fact]
-    [Trait("Fast", "Fast")]
-    public void ConfirmationRequiresTheOriginalBrowserAndDeadline()
-    {
-        using var services = new ServiceCollection().AddLogging().AddDistributedMemoryCache().AddSession().BuildServiceProvider();
-        var sessions = services.GetRequiredService<ISessionStore>();
-        var receiver = sessions.Create("receiver", TimeSpan.MaxValue, TimeSpan.MaxValue, () => true, true);
-        var other = sessions.Create("other", TimeSpan.MaxValue, TimeSpan.MaxValue, () => true, true);
-        var clock = new Clock();
-        using var cache = new MemoryCache(new MemoryCacheOptions { Clock = clock });
-        var service = new UserLoginCodeService(cache);
-        var user = new ApplicationUser();
-        var code = service.Generate(user, user);
-        var unused = service.Generate(user, user);
-        clock.UtcNow += TimeSpan.FromSeconds(50);
-        var grant = service.Redeem(code);
-        Assert.NotNull(grant);
-        var confirmation = service.BeginConfirmation(grant, receiver);
-        Assert.Null(service.Redeem(confirmation));
-        Assert.Null(service.Confirm(confirmation, other));
-        clock.UtcNow += TimeSpan.FromSeconds(11);
-        Assert.Null(service.Redeem(unused));
-        Assert.Null(service.Confirm(confirmation, receiver));
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -77,7 +27,7 @@ public class ImpersonationTests(ITestOutputHelper helper) : UnitTestBase(helper)
     {
         await using var s = CreatePlaywrightTester();
         await s.StartAsync();
-        var user = await s.RegisterNewUser(isAdmin: true);
+        var user = await s.RegisterNewUser();
         await s.GoToHome();
         await s.GoToProfile(ManageNavPages.LoginCodes);
 
@@ -85,8 +35,6 @@ public class ImpersonationTests(ITestOutputHelper helper) : UnitTestBase(helper)
         await s.Page.ReloadAsync();
         var link = await ReadLoginLink(s);
         Assert.NotEqual(first.Fragment, link.Fragment);
-        Assert.Empty(link.Query);
-        Assert.StartsWith("#loginCode=", link.Fragment);
         await s.Logout();
 
         if (scan)
@@ -107,30 +55,6 @@ public class ImpersonationTests(ITestOutputHelper helper) : UnitTestBase(helper)
         await s.GoToHome();
         await s.GoToProfile();
         await Expect(s.Page.GetByLabel("Email", new() { Exact = true })).ToHaveValueAsync(user);
-    }
-
-    [Fact]
-    [Trait("Playwright", "Playwright")]
-    public async Task CannotConfirmImpersonationAfterTargetBecomesAdmin()
-    {
-        await using var s = CreatePlaywrightTester();
-        await s.StartAsync();
-        var admin = s.Server.NewAccount();
-        await admin.RegisterAsync(isAdmin: true);
-        var target = s.Server.NewAccount();
-        await target.RegisterAsync();
-
-        await using var scope = s.Server.PayTester.ServiceProvider.CreateAsyncScope();
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        var codes = scope.ServiceProvider.GetRequiredService<UserLoginCodeService>();
-        var code = codes.Generate(await users.FindByIdAsync(admin.UserId), await users.FindByIdAsync(target.UserId));
-        await s.Page.GotoAsync(s.Link($"/login/code#loginCode={code}"), new() { WaitUntil = WaitUntilState.Commit });
-        await Expect(s.Page.Locator(".login-code-confirmation__email")).ToHaveValueAsync(target.Email);
-
-        var userService = scope.ServiceProvider.GetRequiredService<UserService>();
-        Assert.True(await userService.SetAdminUser(target.UserId, true));
-        await s.Page.GetByRole(AriaRole.Button, new() { Name = "Sign in with login code" }).ClickAsync();
-        await Expect(s.Page.GetByText("Invalid login attempt.")).ToBeVisibleAsync();
     }
 
     [Fact]

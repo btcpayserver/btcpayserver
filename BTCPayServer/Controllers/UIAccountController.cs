@@ -45,6 +45,8 @@ namespace BTCPayServer.Controllers
         UserManager<ApplicationUser> userManager,
         RoleManager<IdentityRole> roleManager,
         SignInManager<ApplicationUser> signInManager,
+        IClaimsTransformation claimsTransformation,
+        IAuthorizationService authorizationService,
         PoliciesSettings policiesSettings,
         SettingsRepository settingsRepository,
         Configuration.BTCPayServerOptions options,
@@ -78,8 +80,7 @@ namespace BTCPayServer.Controllers
         [HttpGet("/cheat/permissions")]
         [HttpGet("/cheat/permissions/stores/{storeId}")]
         [CheatModeRoute]
-        public async Task<IActionResult> CheatPermissions([FromServices] IAuthorizationService authorizationService,
-            [FromServices] PermissionService permissionService, string storeId = null)
+        public async Task<IActionResult> CheatPermissions([FromServices] PermissionService permissionService, string storeId = null)
         {
             var vm = new CheatPermissionsViewModel();
             vm.StoreId = storeId;
@@ -273,15 +274,15 @@ namespace BTCPayServer.Controllers
             if (issuer?.SecurityStamp is null || issuer.SecurityStamp != grant.IssuerStamp ||
                 !await userService.CanLogin(CreateLoginContext(issuer)))
                 return null;
-            if (grant.UserId == issuer.Id)
-                return issuer;
 
-            var target = await userManager.FindByIdAsync(grant.UserId);
-            if (target?.SecurityStamp is null || target.SecurityStamp != grant.UserStamp ||
-                !await userManager.IsInRoleAsync(issuer, Roles.ServerAdmin) ||
-                await userManager.IsInRoleAsync(target, Roles.ServerAdmin))
+            // Rebuild the issuer's current cookie claims; the receiving browser is anonymous.
+            var principal = await claimsTransformation.TransformAsync(await signInManager.CreateUserPrincipalAsync(issuer));
+            var permission = new PolicyRequirement(ImpersonationPlugin.CanImpersonateUser);
+            if (!(await authorizationService.AuthorizeAsync(principal, grant.UserId, permission)).Succeeded)
                 return null;
-            return target;
+
+            var target = grant.UserId == issuer.Id ? issuer : await userManager.FindByIdAsync(grant.UserId);
+            return target?.SecurityStamp is not null && target.SecurityStamp == grant.UserStamp ? target : null;
         }
 
         public class LoginSession

@@ -5,7 +5,9 @@ using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Data;
 using BTCPayServer.Plugins.Impersonation;
+using BTCPayServer.Services;
 using BTCPayServer.Views.Manage;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Session;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -75,7 +77,7 @@ public class ImpersonationTests(ITestOutputHelper helper) : UnitTestBase(helper)
     {
         await using var s = CreatePlaywrightTester();
         await s.StartAsync();
-        var user = await s.RegisterNewUser();
+        var user = await s.RegisterNewUser(isAdmin: true);
         await s.GoToHome();
         await s.GoToProfile(ManageNavPages.LoginCodes);
 
@@ -105,6 +107,30 @@ public class ImpersonationTests(ITestOutputHelper helper) : UnitTestBase(helper)
         await s.GoToHome();
         await s.GoToProfile();
         await Expect(s.Page.GetByLabel("Email", new() { Exact = true })).ToHaveValueAsync(user);
+    }
+
+    [Fact]
+    [Trait("Playwright", "Playwright")]
+    public async Task CannotConfirmImpersonationAfterTargetBecomesAdmin()
+    {
+        await using var s = CreatePlaywrightTester();
+        await s.StartAsync();
+        var admin = s.Server.NewAccount();
+        await admin.RegisterAsync(isAdmin: true);
+        var target = s.Server.NewAccount();
+        await target.RegisterAsync();
+
+        await using var scope = s.Server.PayTester.ServiceProvider.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var codes = scope.ServiceProvider.GetRequiredService<UserLoginCodeService>();
+        var code = codes.Generate(await users.FindByIdAsync(admin.UserId), await users.FindByIdAsync(target.UserId));
+        await s.Page.GotoAsync(s.Link($"/login/code#loginCode={code}"), new() { WaitUntil = WaitUntilState.Commit });
+        await Expect(s.Page.Locator(".login-code-confirmation__email")).ToHaveValueAsync(target.Email);
+
+        var userService = scope.ServiceProvider.GetRequiredService<UserService>();
+        Assert.True(await userService.SetAdminUser(target.UserId, true));
+        await s.Page.GetByRole(AriaRole.Button, new() { Name = "Sign in with login code" }).ClickAsync();
+        await Expect(s.Page.GetByText("Invalid login attempt.")).ToBeVisibleAsync();
     }
 
     [Fact]

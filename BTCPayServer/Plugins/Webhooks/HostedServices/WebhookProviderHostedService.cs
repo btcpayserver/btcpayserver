@@ -50,7 +50,7 @@ public class WebhookProviderHostedService(
             ev.OriginalDeliveryId = delivery.Id;
             ev.Timestamp = delivery.Timestamp;
             ev.IsRedelivery = false;
-            webhookSender.EnqueueDelivery(new(webhook.Id, ev, delivery, webhook.GetBlob()));
+            await webhookSender.EnqueueDelivery(new(webhook.Id, ev, delivery, webhook.GetBlob()));
         }
 
         if (await GetStore(webhookEvent) is {} store)

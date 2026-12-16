@@ -56,6 +56,7 @@ namespace BTCPayServer.Data
         [Obsolete]
         public DbSet<WalletTransactionData> WalletTransactions { get; set; }
         public DbSet<WebhookDeliveryData> WebhookDeliveries { get; set; }
+        public DbSet<PendingWebhookDelivery> PendingWebhookDeliveries { get; set; }
         public DbSet<WebhookData> Webhooks { get; set; }
         public DbSet<LightningAddressData> LightningAddresses { get; set; }
         public DbSet<PayoutProcessorData> PayoutProcessors { get; set; }
@@ -109,6 +110,8 @@ namespace BTCPayServer.Data
             WalletTransactionData.OnModelCreating(builder);
 #pragma warning restore CS0612 // Type or member is obsolete
             WebhookDeliveryData.OnModelCreating(builder, Database);
+            builder.Entity<PendingWebhookDelivery>().HasOne(p => p.Webhook).WithMany().HasForeignKey(p => p.WebhookId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+            builder.Entity<PendingWebhookDelivery>().Property(p => p.Request).IsRequired();
             LightningAddressData.OnModelCreating(builder, Database);
             PayoutProcessorData.OnModelCreating(builder, Database);
             WebhookData.OnModelCreating(builder, Database);

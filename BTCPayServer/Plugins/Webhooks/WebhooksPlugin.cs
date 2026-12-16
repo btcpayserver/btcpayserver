@@ -28,9 +28,9 @@ public class WebhooksPlugin : BaseBTCPayServerPlugin
 
     public override void Execute(IServiceCollection services)
     {
-        services.AddHostedService<WebhookProviderHostedService>();
         services.AddSingleton<WebhookSender>();
         services.AddSingleton<IHostedService, WebhookSender>(o => o.GetRequiredService<WebhookSender>());
+        services.AddHostedService<WebhookProviderHostedService>();
         services.AddScheduledTask<CleanupWebhookDeliveriesTask>(TimeSpan.FromHours(6.0));
         services.AddScheduledTask<DbPeriodicTask>(TimeSpan.FromHours(1.0));
         services.AddSingleton(new BuiltInPermissionScopeProvider.RouteValueToStoreIdQuery(

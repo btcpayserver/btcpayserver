@@ -49,9 +49,12 @@ public class WebhookSender(
     private StoreRepository StoreRepository { get; } = storeRepository;
     private IHttpClientFactory HttpClientFactory { get; } = httpClientFactory;
 
-    public Task StartAsync(CancellationToken cancellationToken)
+    public async Task StartAsync(CancellationToken cancellationToken)
     {
-        return Task.CompletedTask;
+        await using var db = dbContextFactory.CreateContext();
+        var ids = await db.PendingWebhookDeliveries.Select(p => p.WebhookId).Distinct().ToListAsync(cancellationToken);
+        foreach (var id in ids)
+            Schedule(id);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
@@ -71,7 +74,7 @@ public class WebhookSender(
         var deliveryRequest = await CreateRedeliveryRequest(deliveryId);
         if (deliveryRequest is null)
             return null;
-        EnqueueDelivery(deliveryRequest);
+        await EnqueueDelivery(deliveryRequest);
         return deliveryRequest.Delivery.Id;
     }
 
@@ -102,41 +105,80 @@ public class WebhookSender(
             webhookDelivery.Webhook.GetBlob());
     }
 
-    public void EnqueueDelivery(WebhookDeliveryRequest context)
+    public async Task EnqueueDelivery(WebhookDeliveryRequest context)
     {
-        _processingQueue.Enqueue(context.WebhookId, cancellationToken => Process(context, cancellationToken));
+        await using var db = dbContextFactory.CreateContext();
+        db.PendingWebhookDeliveries.Add(new PendingWebhookDelivery
+        {
+            WebhookId = context.WebhookId,
+            Request = ToBytes(context.WebhookEvent),
+            DueAt = context.Delivery.Timestamp
+        });
+        await db.SaveChangesAsync();
+        Schedule(context.WebhookId);
     }
 
-    private async Task Process(WebhookDeliveryRequest ctx, CancellationToken cancellationToken)
+    private static readonly TimeSpan[] RetryDelays =
+    [
+        TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10),
+        TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10)
+    ];
+
+    private void Schedule(string webhookId)
+    {
+        _processingQueue.Enqueue(webhookId, token => Process(webhookId, token));
+    }
+
+    private async Task Process(string webhookId, CancellationToken cancellationToken)
     {
         try
         {
-            var wh = (await StoreRepository.GetWebhook(ctx.WebhookId))?.GetBlob();
-            if (wh is null || !wh.ShouldDeliver(ctx.WebhookEvent.Type))
-                return;
-            ctx = new(ctx.WebhookId, ctx.WebhookEvent, ctx.Delivery, wh);
-            var result = await SendAndSaveDelivery(ctx, cancellationToken);
-            if (ctx.WebhookBlob.AutomaticRedelivery &&
-                result is { ShouldRetry: true, DeliveryId: not null })
+            while (!cancellationToken.IsCancellationRequested)
             {
-                var originalDeliveryId = result.DeliveryId;
-                foreach (var wait in new[]
-                         {
-                             TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10),
-                             TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10)
-                         })
+                await using var db = dbContextFactory.CreateContext();
+                var pending = await db.PendingWebhookDeliveries
+                    .Where(p => p.WebhookId == webhookId)
+                    .OrderBy(p => p.Id)
+                    .FirstOrDefaultAsync(cancellationToken);
+                if (pending is null)
+                    return;
+
+                var delay = pending.DueAt - DateTimeOffset.UtcNow;
+                if (delay > TimeSpan.Zero)
+                    await Task.Delay(delay, cancellationToken);
+
+                var evt = new WebhookDeliveryBlob { Request = pending.Request }.ReadRequestAs<WebhookEvent>();
+                var webhook = (await StoreRepository.GetWebhook(webhookId))?.GetBlob();
+                if (webhook is null || !webhook.ShouldDeliver(evt.Type) ||
+                    (pending.Attempt > 0 && !webhook.AutomaticRedelivery))
                 {
-                    await Task.Delay(wait, cancellationToken);
-                    var localCtx = await CreateRedeliveryRequest(originalDeliveryId);
-                    // This may have changed
-                    if (localCtx is null || !localCtx.WebhookBlob.AutomaticRedelivery ||
-                        !localCtx.WebhookBlob.ShouldDeliver(ctx.WebhookEvent.Type))
-                        return;
-                    ctx = localCtx;
-                    result = await SendAndSaveDelivery(ctx, cancellationToken);
-                    if (!result.ShouldRetry)
-                        return;
+                    db.Remove(pending);
+                    await db.SaveChangesAsync(cancellationToken);
+                    continue;
                 }
+
+                var delivery = new WebhookDeliveryData
+                {
+                    Id = evt.DeliveryId,
+                    WebhookId = webhookId,
+                    Timestamp = pending.DueAt
+                };
+                var result = await SendDelivery(new(webhookId, evt, delivery, webhook), pending.Request, cancellationToken);
+                // Record the attempt and advance the queue in the same transaction.
+                StoreRepository.AddWebhookDelivery(db, delivery);
+                if (result.ShouldRetry && webhook.AutomaticRedelivery && pending.Attempt < RetryDelays.Length)
+                {
+                    evt.IsRedelivery = true;
+                    evt.DeliveryId = WebhookDeliveryData.Create(webhookId).Id;
+                    pending.Request = ToBytes(evt);
+                    pending.DueAt = DateTimeOffset.UtcNow + RetryDelays[pending.Attempt];
+                    pending.Attempt++;
+                }
+                else
+                {
+                    db.Remove(pending);
+                }
+                await db.SaveChangesAsync();
             }
         }
         catch when (cancellationToken.IsCancellationRequested)
@@ -148,14 +190,13 @@ public class WebhookSender(
         }
     }
 
-    private async Task<DeliveryResult> SendDelivery(WebhookDeliveryRequest ctx, CancellationToken cancellationToken)
+    private async Task<DeliveryResult> SendDelivery(WebhookDeliveryRequest ctx, byte[] bytes, CancellationToken cancellationToken)
     {
         Uri uri = new(ctx.WebhookBlob.Url, UriKind.Absolute);
         var httpClient = GetClient(uri);
         using HttpRequestMessage request = new();
         request.RequestUri = uri;
         request.Method = HttpMethod.Post;
-        var bytes = ToBytes(ctx.WebhookEvent);
         ByteArrayContent content = new(bytes);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         using HMACSHA256 hmac = new(_utf8.GetBytes(ctx.WebhookBlob.Secret ?? string.Empty));
@@ -206,15 +247,6 @@ public class WebhookSender(
             DeliveryId = ctx.Delivery.Id,
             ErrorMessage = deliveryBlob.ErrorMessage
         };
-    }
-
-    private async Task<DeliveryResult> SendAndSaveDelivery(WebhookDeliveryRequest ctx,
-        CancellationToken cancellationToken)
-    {
-        var result = await SendDelivery(ctx, cancellationToken);
-        await StoreRepository.AddWebhookDelivery(ctx.Delivery);
-
-        return result;
     }
 
     private byte[] ToBytes(WebhookEvent webhookEvent)

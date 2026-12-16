@@ -572,6 +572,12 @@ namespace BTCPayServer.Services.Stores
         public async Task AddWebhookDelivery(WebhookDeliveryData delivery)
         {
             using var ctx = _ContextFactory.CreateContext();
+            AddWebhookDelivery(ctx, delivery);
+            await ctx.SaveChangesAsync();
+        }
+
+        internal static void AddWebhookDelivery(ApplicationDbContext ctx, WebhookDeliveryData delivery)
+        {
             ctx.WebhookDeliveries.Add(delivery);
             if (delivery.GetBlob() is { } blob)
             {
@@ -585,7 +591,6 @@ namespace BTCPayServer.Services.Stores
                     });
                 }
             }
-            await ctx.SaveChangesAsync();
         }
 
         public async Task<WebhookDeliveryData[]> GetWebhookDeliveries(string storeId, string webhookId, int? count)

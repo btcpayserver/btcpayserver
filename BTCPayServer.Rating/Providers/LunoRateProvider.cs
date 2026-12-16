@@ -29,7 +29,7 @@ public class LunoRateProvider(HttpClient httpClient) : IRateProvider
         List<PairRate> rates = new();
         foreach (var ticker in resp.Tickers)
         {
-            if (!CurrencyPair.TryParse(Normalize(ticker.Pair), out var pair) ||
+            if (!TryParsePair(Normalize(ticker.Pair), out var pair) ||
                 !decimal.TryParse(ticker.Bid, NumberStyles.Any, CultureInfo.InvariantCulture, out var bid) ||
                 !decimal.TryParse(ticker.Ask, NumberStyles.Any, CultureInfo.InvariantCulture, out var ask))
                 continue;
@@ -38,6 +38,23 @@ public class LunoRateProvider(HttpClient httpClient) : IRateProvider
             rates.Add(new PairRate(pair, new BidAsk(bid, ask)));
         }
         return rates.ToArray();
+    }
+
+    // Luno glues the base and quote codes together (XBTZAR, USDCZAR).
+    // The generic parser would read USDCZAR as USD_CZAR, so split the stablecoins first.
+    static readonly string[] Stablecoins = { "USDC", "USDT" };
+
+    static bool TryParsePair(string tickerPair, out CurrencyPair pair)
+    {
+        foreach (var stablecoin in Stablecoins)
+        {
+            if (tickerPair.Length > stablecoin.Length && tickerPair.StartsWith(stablecoin, StringComparison.OrdinalIgnoreCase))
+            {
+                pair = new CurrencyPair(stablecoin, tickerPair.Substring(stablecoin.Length));
+                return true;
+            }
+        }
+        return CurrencyPair.TryParse(tickerPair, out pair);
     }
 
     private string Normalize(string tickerPair) => tickerPair.Replace("XBT", "BTC", StringComparison.OrdinalIgnoreCase);

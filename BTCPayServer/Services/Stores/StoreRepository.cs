@@ -18,6 +18,7 @@ using NBXplorer.DerivationStrategy;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Linq;
+using Npgsql;
 using StoreData = BTCPayServer.Data.StoreData;
 using StoreWebhookData = BTCPayServer.Data.StoreWebhookData;
 using WebhookDeliveryData = BTCPayServer.Data.WebhookDeliveryData;
@@ -572,24 +573,37 @@ namespace BTCPayServer.Services.Stores
         public async Task AddWebhookDelivery(WebhookDeliveryData delivery)
         {
             using var ctx = _ContextFactory.CreateContext();
-            AddWebhookDelivery(ctx, delivery);
-            await ctx.SaveChangesAsync();
+            await SaveWebhookDelivery(ctx, delivery);
         }
 
-        internal static void AddWebhookDelivery(ApplicationDbContext ctx, WebhookDeliveryData delivery)
+        internal static async Task SaveWebhookDelivery(ApplicationDbContext ctx, WebhookDeliveryData delivery)
         {
             ctx.WebhookDeliveries.Add(delivery);
-            if (delivery.GetBlob() is { } blob)
+            var invoiceId = delivery.GetBlob()?.ReadRequestAs<InvoiceWebhookDeliveryData>().InvoiceId;
+            if (invoiceId is null)
             {
-                var invoiceWebhookDelivery = blob.ReadRequestAs<InvoiceWebhookDeliveryData>();
-                if (invoiceWebhookDelivery.InvoiceId != null)
-                {
-                    ctx.InvoiceWebhookDeliveries.Add(new InvoiceWebhookDeliveryData()
-                    {
-                        InvoiceId = invoiceWebhookDelivery.InvoiceId,
-                        DeliveryId = delivery.Id
-                    });
-                }
+                await ctx.SaveChangesAsync();
+                return;
+            }
+
+            var link = ctx.InvoiceWebhookDeliveries.Add(new InvoiceWebhookDeliveryData
+            {
+                InvoiceId = invoiceId,
+                DeliveryId = delivery.Id
+            });
+            try
+            {
+                await ctx.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+                   {
+                       SqlState: PostgresErrorCodes.ForeignKeyViolation,
+                       ConstraintName: "FK_InvoiceWebhookDeliveries_Invoices_InvoiceId"
+                   })
+            {
+                // Invoice cleanup can race the send. Retry only the database write without the stale link.
+                link.State = EntityState.Detached;
+                await ctx.SaveChangesAsync();
             }
         }
 

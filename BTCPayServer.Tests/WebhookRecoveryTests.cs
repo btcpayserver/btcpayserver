@@ -126,6 +126,62 @@ public class WebhookRecoveryTests(ITestOutputHelper log) : UnitTestBase(log)
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Integration", "Integration")]
+    public async Task DeletedWebhookOrInvoiceDoesNotBlockLaterEvents(bool deleteWebhook)
+    {
+        var db = CreateDBTester();
+        await db.MigrateAsync();
+        var (stores, id) = await CreateWebhook(db);
+        var settings = (await stores.GetWebhook(id)).GetBlob();
+        using var receiver = new Receiver { Healthy = true };
+        var sender = new WebhookSender(stores, receiver, db.CreateContextFactory(), NullLogger<WebhookSender>.Instance);
+        await sender.StartAsync(CancellationToken.None);
+        try
+        {
+            var first = WebhookDeliveryData.Create(id);
+            var created = new WebhookInvoiceEvent(WebhookEventType.InvoiceCreated, "store")
+            {
+                WebhookId = id,
+                InvoiceId = "deleted-invoice",
+                DeliveryId = first.Id,
+                OriginalDeliveryId = first.Id,
+                Timestamp = first.Timestamp
+            };
+            if (deleteWebhook)
+                await stores.DeleteWebhook("store", id);
+            Assert.Equal(!deleteWebhook, await sender.EnqueueDelivery(new(id, created, first, settings)));
+
+            var nextId = deleteWebhook ? await stores.CreateWebhook("store", settings) : id;
+            var next = WebhookDeliveryData.Create(nextId);
+            var settled = new WebhookEvent
+            {
+                WebhookId = nextId,
+                Type = "InvoiceSettled",
+                DeliveryId = next.Id,
+                OriginalDeliveryId = next.Id,
+                Timestamp = next.Timestamp
+            };
+            Assert.True(await sender.EnqueueDelivery(new(nextId, settled, next, settings)));
+            await receiver.Settled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await TestUtils.EventuallyAsync(async () =>
+            {
+                await using var ctx = db.CreateContext();
+                Assert.False(await ctx.PendingWebhookDeliveries.AnyAsync());
+                Assert.False(await ctx.InvoiceWebhookDeliveries.AnyAsync());
+                Assert.Equal(deleteWebhook ? 1 : 2, await ctx.WebhookDeliveries.CountAsync());
+            });
+            Assert.Equal(deleteWebhook ? new[] { "InvoiceSettled" } : new[] { "InvoiceCreated", "InvoiceSettled" },
+                receiver.Events.ToArray());
+        }
+        finally
+        {
+            await sender.StopAsync(CancellationToken.None);
+        }
+    }
+
     private static async Task<(StoreRepository Stores, string Id)> CreateWebhook(DatabaseTester db)
     {
         var factory = db.CreateContextFactory();

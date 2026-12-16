@@ -15,6 +15,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NBitcoin.DataEncoders;
 using Newtonsoft.Json;
+using Npgsql;
 using WebhookDeliveryData = BTCPayServer.Data.WebhookDeliveryData;
 
 namespace BTCPayServer.Plugins.Webhooks;
@@ -74,8 +75,7 @@ public class WebhookSender(
         var deliveryRequest = await CreateRedeliveryRequest(deliveryId);
         if (deliveryRequest is null)
             return null;
-        await EnqueueDelivery(deliveryRequest);
-        return deliveryRequest.Delivery.Id;
+        return await EnqueueDelivery(deliveryRequest) ? deliveryRequest.Delivery.Id : null;
     }
 
     private async Task<WebhookDeliveryRequest?> CreateRedeliveryRequest(string deliveryId)
@@ -105,7 +105,7 @@ public class WebhookSender(
             webhookDelivery.Webhook.GetBlob());
     }
 
-    public async Task EnqueueDelivery(WebhookDeliveryRequest context)
+    public async Task<bool> EnqueueDelivery(WebhookDeliveryRequest context)
     {
         await using var db = dbContextFactory.CreateContext();
         db.PendingWebhookDeliveries.Add(new PendingWebhookDelivery
@@ -114,8 +114,21 @@ public class WebhookSender(
             Request = ToBytes(context.WebhookEvent),
             DueAt = context.Delivery.Timestamp
         });
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.ForeignKeyViolation,
+            ConstraintName: "FK_pending_webhook_deliveries_Webhooks_webhook_id"
+        })
+        {
+            // The webhook disappeared after the provider selected its recipients.
+            return false;
+        }
         Schedule(context.WebhookId);
+        return true;
     }
 
     private static readonly TimeSpan[] RetryDelays =
@@ -164,8 +177,6 @@ public class WebhookSender(
                     Timestamp = pending.DueAt
                 };
                 var result = await SendDelivery(new(webhookId, evt, delivery, webhook), pending.Request, cancellationToken);
-                // Record the attempt and advance the queue in the same transaction.
-                StoreRepository.AddWebhookDelivery(db, delivery);
                 if (result.ShouldRetry && webhook.AutomaticRedelivery && pending.Attempt < RetryDelays.Length)
                 {
                     evt.IsRedelivery = true;
@@ -178,7 +189,8 @@ public class WebhookSender(
                 {
                     db.Remove(pending);
                 }
-                await db.SaveChangesAsync();
+                // Record the attempt and advance the queue in the same transaction.
+                await StoreRepository.SaveWebhookDelivery(db, delivery);
             }
         }
         catch when (cancellationToken.IsCancellationRequested)

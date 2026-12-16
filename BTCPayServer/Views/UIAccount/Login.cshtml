@@ -1,4 +1,3 @@
-@using BTCPayServer.Plugins.Impersonation
 @model LoginViewModel
 @inject BTCPayServer.Security.ContentSecurityPolicies Csp
 @inject BTCPayServer.Services.PoliciesSettings PoliciesSettings
@@ -10,13 +9,13 @@
 
 <form asp-route-returnurl="@ViewData["ReturnUrl"]" method="post" id="login-form" asp-action="Login">
     <input type="hidden" asp-for="PasskeyResponse"></input>
-    <input type="hidden" asp-for="LoginCode"></input>
+    <input type="hidden" name="LoginCode" id="LoginCode" class="login-form__code" />
     <fieldset disabled="@(ViewData.ContainsKey("disabled") ? "disabled" : null)">
         @if (!ViewContext.ModelState.IsValid)
         {
             <div asp-validation-summary="ModelOnly" class="@(ViewContext.ModelState.ErrorCount.Equals(1) ? "no-marker" : "")"></div>
         }
-        <fieldset id="login-password-fieldset">
+        <fieldset id="login-password-fieldset" class="login-form__password">
             <div class="form-group">
                 <label asp-for="Email" class="form-label"></label>
                 <input asp-for="Email" class="form-control" required autofocus />
@@ -43,7 +42,7 @@
                 <span text-translate="true">Sign in with password</span>
             </button>
             <button type="submit" class="d-none" id="PasskeyButton" name="Method" value="Passkey" formnovalidate></button>
-            <button type="submit" class="d-none" id="LoginCodeButton" name="Method" value="LoginCode" formnovalidate></button>
+            <button type="submit" class="d-none login-form__scan" id="LoginCodeButton" asp-action="LoginCode" asp-route-returnUrl="@ViewData["ReturnUrl"]" formnovalidate></button>
         </div>
 
         <div class="text-center my-3 text-secondary only-for-js" id="alternative-login-separator">
@@ -92,9 +91,9 @@
         var passKeyOptionsUrl = @Safe.Json(Url.Action(nameof(BTCPayServer.Controllers.UIAccountController.GetPasskeyOptions)));
         window.addEventListener("load", async () => {
             initCameraScanningApp("Scan login code", data => {
-                document.getElementById("LoginCode").value = data;
-                document.getElementById("login-password-fieldset").disabled = true;
-                document.getElementById("LoginCodeButton").click();
+                document.querySelector(".login-form__code").value = data;
+                document.querySelector(".login-form__password").disabled = true;
+                document.querySelector(".login-form__scan").click();
             }, "scanModal", true);
         });
     </script>

@@ -49,25 +49,19 @@
     private static readonly double Seconds = UserLoginCodeService.ExpirationTime.TotalSeconds;
     private double _seconds = Seconds;
     private string _data;
-    private ApplicationUser _user;
     private Timer _timer;
 
-    protected override async Task OnParametersSetAsync()
-    {
-        _user = await GetAuthorizedUser();
-        if (_user is null) return;
-        GenerateCodeAndStartTimer();
-    }
+    protected override Task OnParametersSetAsync() => RegenerateCode();
 
-    private async Task<ApplicationUser> GetAuthorizedUser()
+    private async Task<string> GenerateCode()
     {
         var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         if (await CircuitUserRevalidator.Revalidate(auth.User) is not { } signedInUser) return null;
-        var loggedInUser = await UserManager.FindByIdAsync(ImpersonatedUserId ?? signedInUser.Id);
+        var loggedInUser = ImpersonatedUserId is null ? signedInUser : await UserManager.FindByIdAsync(ImpersonatedUserId);
         if (loggedInUser is null) return null;
         if (await AuthorizationService.AuthorizeAsync(auth.User, loggedInUser.Id, [new PolicyRequirement(ImpersonationPlugin.CanImpersonateUser)]) is not { Succeeded: true })
             return null;
-        return loggedInUser;
+        return UserLoginCodeService.Generate(signedInUser, loggedInUser);
     }
 
     public void Dispose()
@@ -75,10 +69,8 @@
         _timer?.Dispose();
     }
 
-    private void GenerateCodeAndStartTimer()
+    private void StartTimer()
     {
-        var loginCode = UserLoginCodeService.Generate(_user.Id);
-        _data = GetData(loginCode);
         _seconds = Seconds;
         _timer?.Dispose();
         _timer = new Timer(1000);
@@ -100,15 +92,18 @@
 
     private async Task RegenerateCode()
     {
-        _user = await GetAuthorizedUser();
-        if (_user is null)
+        var code = await GenerateCode();
+        if (code is null)
         {
             _data = null;
             _timer?.Dispose();
             _timer = null;
         }
         else
-            GenerateCodeAndStartTimer();
+        {
+            _data = GetData(code);
+            StartTimer();
+        }
         StateHasChanged();
     }
 

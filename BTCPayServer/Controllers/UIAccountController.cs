@@ -45,6 +45,8 @@ namespace BTCPayServer.Controllers
         UserManager<ApplicationUser> userManager,
         RoleManager<IdentityRole> roleManager,
         SignInManager<ApplicationUser> signInManager,
+        IClaimsTransformation claimsTransformation,
+        IAuthorizationService authorizationService,
         PoliciesSettings policiesSettings,
         SettingsRepository settingsRepository,
         Configuration.BTCPayServerOptions options,
@@ -78,8 +80,7 @@ namespace BTCPayServer.Controllers
         [HttpGet("/cheat/permissions")]
         [HttpGet("/cheat/permissions/stores/{storeId}")]
         [CheatModeRoute]
-        public async Task<IActionResult> CheatPermissions([FromServices] IAuthorizationService authorizationService,
-            [FromServices] PermissionService permissionService, string storeId = null)
+        public async Task<IActionResult> CheatPermissions([FromServices] PermissionService permissionService, string storeId = null)
         {
             var vm = new CheatPermissionsViewModel();
             vm.StoreId = storeId;
@@ -98,7 +99,7 @@ namespace BTCPayServer.Controllers
 
         [HttpGet("/login")]
         [AllowAnonymous]
-        public async Task<IActionResult> Login(string returnUrl = null, string email = null, string loginCode = null)
+        public async Task<IActionResult> Login(string returnUrl = null, string email = null)
         {
             var allowRedirect =
                 (email is null && User.Identity?.IsAuthenticated is true) ||
@@ -115,20 +116,54 @@ namespace BTCPayServer.Controllers
                 SetInsecureFlags();
             }
 
-            var vm = new LoginViewModel { Email = email, LoginCode = loginCode };
-            if (loginCode != null)
+            ViewData["ReturnUrl"] = returnUrl;
+            return View(new LoginViewModel { Email = email });
+        }
+
+        [HttpGet("/login/code")]
+        [AllowAnonymous]
+        public IActionResult LoginCode(string returnUrl = null)
+        {
+            ViewData["ReturnUrl"] = returnUrl;
+            return View();
+        }
+
+        [HttpPost("/login/code")]
+        [AllowAnonymous]
+        [ValidateAntiForgeryToken]
+        [RateLimitsFilter(ZoneLimits.Login, Scope = RateLimitsScope.RemoteAddress)]
+        public async Task<IActionResult> LoginCode([FromForm] string loginCode, string returnUrl = null)
+        {
+            if (User.Identity?.IsAuthenticated is true)
+                return RedirectToLocal(returnUrl);
+            if (!CanLoginOrRegister())
+                return RedirectToAction(nameof(Login));
+
+            // The in-app camera posts the complete QR URL, while a browser posts just the fragment's code.
+            if (Uri.TryCreate(loginCode, UriKind.Absolute, out var uri))
             {
-                returnUrl = ParseLoginCodeUrl(vm, returnUrl);
-                ViewData["ReturnUrl"] = returnUrl;
-                var userId = userLoginCodeService.Verify(loginCode, false);
-                vm.Email = (await userManager.FindByIdAsync(userId ?? ""))?.Email;
-                return View("LoginWithLoginCode", vm);
+                Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Fragment.TrimStart('#')).TryGetValue("loginCode", out var code);
+                loginCode = code;
+                if (string.IsNullOrEmpty(returnUrl) &&
+                    Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("returnUrl", out var url))
+                    returnUrl = url;
             }
-            else
+
+            var grant = userLoginCodeService.Redeem(loginCode);
+            var user = await GetLoginCodeUser(grant);
+            ModelState.Clear();
+            ViewData["ReturnUrl"] = returnUrl;
+            if (user is null)
             {
-                ViewData["ReturnUrl"] = returnUrl;
-                return View(nameof(Login), vm);
+                ModelState.AddModelError(string.Empty, StringLocalizer["Invalid login attempt."]);
+                return View(nameof(Login), new LoginViewModel());
             }
+
+            return View("LoginWithLoginCode", new LoginViewModel
+            {
+                Email = user.Email,
+                LoginCode = userLoginCodeService.BeginConfirmation(grant, HttpContext.Session)
+            });
         }
 
         private UserService.CanLoginContext CreateLoginContext(ApplicationUser user)
@@ -186,11 +221,11 @@ namespace BTCPayServer.Controllers
 
             if (model.Method == "LoginCode" && model.LoginCode is not null)
             {
-                session.ReturnUrl = ParseLoginCodeUrl(model, session.ReturnUrl);
+                if (User.Identity?.IsAuthenticated is true)
+                    return RedirectToLocal(returnUrl);
                 session.ExpiresUtc = DateTimeOffset.UtcNow.AddDays(1.0);
 
-                var userId = userLoginCodeService.Verify(model.LoginCode);
-                user = await userManager.FindByIdAsync(userId ?? "");
+                user = await GetLoginCodeUser(userLoginCodeService.Confirm(model.LoginCode, HttpContext.Session));
                 if (user is not null)
                 {
                     success = true;
@@ -230,26 +265,24 @@ namespace BTCPayServer.Controllers
             return View(model);
         }
 
-        private string ParseLoginCodeUrl(LoginViewModel model, string returnUrl)
+        private async Task<ApplicationUser> GetLoginCodeUser(UserLoginCodeService.Grant grant)
         {
-            // loginCode might be url: https://btcpay.example.com/login/code?loginCode=***&returnUrl=***
-            // if that's the case, we need to extract the loginCode and the returnUrl from the query string.
-            if (Uri.TryCreate(model.LoginCode, UriKind.Absolute, out var uri))
-            {
-                var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
-                if (query.TryGetValue("loginCode", out var code))
-                {
-                    model.LoginCode = code;
-                }
+            if (grant is null)
+                return null;
 
-                if (query.TryGetValue("returnUrl", out var url) && string.IsNullOrEmpty(returnUrl))
-                {
-                    returnUrl = url;
-                    ViewData["ReturnUrl"] = returnUrl;
-                }
-            }
+            var issuer = await userManager.FindByIdAsync(grant.IssuerId);
+            if (issuer?.SecurityStamp is null || issuer.SecurityStamp != grant.IssuerStamp ||
+                !await userService.CanLogin(CreateLoginContext(issuer)))
+                return null;
 
-            return returnUrl;
+            // Rebuild the issuer's current cookie claims; the receiving browser is anonymous.
+            var principal = await claimsTransformation.TransformAsync(await signInManager.CreateUserPrincipalAsync(issuer));
+            var permission = new PolicyRequirement(ImpersonationPlugin.CanImpersonateUser);
+            if (!(await authorizationService.AuthorizeAsync(principal, grant.UserId, permission)).Succeeded)
+                return null;
+
+            var target = grant.UserId == issuer.Id ? issuer : await userManager.FindByIdAsync(grant.UserId);
+            return target?.SecurityStamp is not null && target.SecurityStamp == grant.UserStamp ? target : null;
         }
 
         public class LoginSession
@@ -717,6 +750,7 @@ namespace BTCPayServer.Controllers
             var hasPassword = user != null && await userManager.HasPasswordAsync(user);
             if (!string.IsNullOrEmpty(userId))
             {
+                ModelState.Remove(nameof(email));
                 email = user?.Email;
             }
 

@@ -75,8 +75,8 @@ public class ConfiguredServerUrlTests(ITestOutputHelper helper) : UnitTestBase(h
         await s.Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Close" }).ClickAsync();
 
         await s.GoToProfile(ManageNavPages.LoginCodes);
-        var loginCodeUrl = await s.Page.Locator("#LoginCode .qr-code").GetAttributeAsync("alt");
-        Assert.StartsWith($"{ConfiguredUrl}/login?", loginCodeUrl);
+        var loginCodeUrl = await s.Page.Locator(".user-login-code .qr-code").GetAttributeAsync("alt");
+        Assert.StartsWith($"{ConfiguredUrl}/login/code#loginCode=", loginCodeUrl);
 
         var externalServices = s.Server.PayTester.GetService<IOptions<ExternalServicesOptions>>().Value.ExternalServices;
         externalServices.Add(new ExternalService

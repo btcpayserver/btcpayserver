@@ -156,7 +156,6 @@ function initCameraScanningApp(title, onDataSubmit, modalId, submitOnScan = fals
 				if (this.qrData) return;
                 const isUR = content.toLowerCase().startsWith("ur:");
                 const isBBQr = content.startsWith("B$");
-                console.debug(content);
                 try {
                     if (isBBQr){
                         this.decoder = null;

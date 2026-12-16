@@ -1,24 +1,19 @@
-@using BTCPayServer.Plugins.Impersonation
 @model LoginViewModel
-@inject BTCPayServer.Security.ContentSecurityPolicies Csp
-@inject BTCPayServer.Services.PoliciesSettings PoliciesSettings
 @{
 	ViewData.SetTitle(StringLocalizer["Sign in with login code"]);
 	Layout = "_LayoutSignedOut";
-	Csp.UnsafeEval();
 }
 
-<form asp-route-returnurl="@ViewData["ReturnUrl"]" method="post" id="login-form" asp-action="Login">
+<form asp-route-returnurl="@ViewData["ReturnUrl"]" method="post" id="login-form" class="login-code-confirmation" asp-action="Login">
     <fieldset>
         @if (!ViewContext.ModelState.IsValid)
         {
             <div asp-validation-summary="ModelOnly" class="@(ViewContext.ModelState.ErrorCount.Equals(1) ? "no-marker" : "")"></div>
         }
-        <input asp-for="LoginCode" type="hidden" />
+        <input name="LoginCode" value="@Model.LoginCode" type="hidden" />
         <div class="form-group">
             <label asp-for="Email" class="form-label"></label>
-            <input asp-for="Email" class="form-control" readonly="readonly" />
-            <span asp-validation-for="Email" class="text-danger"></span>
+            <input id="Email" value="@Model.Email" class="form-control login-code-confirmation__email" readonly="readonly" />
         </div>
         <div class="form-check">
             <input asp-for="RememberMe" type="checkbox" class="form-check-input" />

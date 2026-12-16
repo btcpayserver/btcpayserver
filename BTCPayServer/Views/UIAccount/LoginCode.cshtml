@@ -1,0 +1,18 @@
+@{
+    ViewData.SetTitle(StringLocalizer["Sign in with login code"]);
+    Layout = "_LayoutSignedOut";
+}
+
+<form class="login-code-exchange" asp-action="LoginCode" asp-route-returnUrl="@ViewData["ReturnUrl"]" method="post">
+    <input type="hidden" name="loginCode" />
+    <noscript><a asp-action="Login" text-translate="true">Sign in</a></noscript>
+</form>
+<script>
+    (() => {
+        const code = new URLSearchParams(location.hash.slice(1)).get('loginCode');
+        history.replaceState(null, '', location.pathname + location.search);
+        const form = document.querySelector('.login-code-exchange');
+        form.elements.loginCode.value = code || '';
+        form.submit();
+    })();
+</script>

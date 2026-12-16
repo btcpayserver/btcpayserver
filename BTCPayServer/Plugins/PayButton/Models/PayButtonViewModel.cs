@@ -34,9 +34,6 @@ namespace BTCPayServer.Plugins.PayButton.Models
 
         [Url]
         [MaxLength(LengthLimits.MaxUrlLength)]
-        public string ServerIpn { get; set; }
-        [Url]
-        [MaxLength(LengthLimits.MaxUrlLength)]
         public string BrowserRedirect { get; set; }
         public string StoreId { get; set; }
         public string CheckoutQueryString { get; set; }

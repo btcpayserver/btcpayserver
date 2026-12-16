@@ -81,11 +81,6 @@ namespace BTCPayServer.Plugins.PayButton.Controllers
                         DefaultPaymentMethod = model.DefaultPaymentMethod
                     }
                 }, store, HttpContext.Request.GetAbsoluteRoot(),
-                entityManipulator: (entity) =>
-                {
-                    entity.NotificationURLTemplate = model.ServerIpn;
-                    entity.FullNotifications = !string.IsNullOrEmpty(model.ServerIpn);
-                },
                 cancellationToken: cancellationToken);
             }
             catch (BitpayHttpException e)

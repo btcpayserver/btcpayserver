@@ -93,6 +93,19 @@ public class LightningTests(ITestOutputHelper testOutputHelper) : UnitTestBase(t
                 Assert.Equal(resp.Details.Preimage.ToString(), ((JObject)pm[i].AdditionalData).GetValue("preimage"));
             });
         }
+
+        // Simulate a replacement Lightning invoice whose node supplies a preimage at creation.
+        var invoiceId = (await invoices[0]).Id;
+        var handler = (LightningLikePaymentHandler)tester.PayTester.GetService<PaymentMethodHandlerDictionary>()[PaymentTypes.LN.GetPaymentMethodId("BTC")];
+        var repository = tester.PayTester.InvoiceRepository;
+        var prompt = (await repository.GetInvoice(invoiceId)).GetPaymentPrompt(handler.PaymentMethodId);
+        var details = handler.ParsePaymentPromptDetails(prompt.Details);
+        details.PaymentHash = new uint256(RandomUtils.GetBytes(32));
+        details.Preimage = new uint256(RandomUtils.GetBytes(32));
+        await repository.UpdatePaymentDetails(invoiceId, handler, details);
+        var replacement = Assert.Single(await client.GetInvoicePaymentMethods(invoiceId, includeSensitive: true));
+        Assert.Equal(details.PaymentHash.ToString(), replacement.AdditionalData["paymentHash"].Value<string>());
+        Assert.Null(replacement.AdditionalData["preimage"]?.Value<string>());
     }
 
     [Fact(Timeout = 60 * 20 * 1000)]
@@ -160,6 +173,8 @@ public class LightningTests(ITestOutputHelper testOutputHelper) : UnitTestBase(t
         var merchantPendingInvoices = await merchantClient.GetLightningInvoices(merchant.StoreId, "BTC", true);
         Assert.NotEmpty(merchantPendingInvoices);
         Assert.Contains(merchantPendingInvoices, i => i.Id == merchantInvoice.Id);
+        Assert.All(merchantPendingInvoices, i => Assert.Null(i.Preimage));
+        Assert.Null((await merchantClient.GetLightningInvoice(merchant.StoreId, "BTC", merchantInvoice.Id)).Preimage);
 
         var validationErr = await Assert.ThrowsAsync<GreenfieldValidationException>(async () =>
             await client.PayLightningInvoice(user.StoreId, "BTC", new PayLightningInvoiceRequest

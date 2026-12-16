@@ -423,7 +423,7 @@ namespace BTCPayServer.Controllers.Greenfield
                 BOLT11 = invoice.BOLT11,
                 ExpiresAt = invoice.ExpiresAt,
                 PaymentHash = invoice.PaymentHash,
-                Preimage = invoice.Preimage
+                Preimage = invoice.Status == LightningInvoiceStatus.Paid ? invoice.Preimage : null
             };
 
             if (invoice.CustomRecords != null)

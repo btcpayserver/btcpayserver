@@ -262,6 +262,7 @@ namespace BTCPayServer.Controllers
             if (!this.ModelState.IsValid)
                 return View(settings);
 
+            settings.DefaultRole = _policiesSettings.DefaultRole;
             await _SettingsRepository.UpdateSetting(settings);
             _ = _transactionLinkProviders.RefreshTransactionLinkTemplates();
             if (_policiesSettings.LangTranslation != settings.LangTranslation)

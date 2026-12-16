@@ -56,13 +56,21 @@ public class Form
         }
     }
 
+    public const int MaxFullNameLength = 256;
+
     public bool ValidateFieldNames(out List<string> errors)
     {
         errors = new List<string>();
         HashSet<string> nameReturned = new();
         foreach (var f in GetAllFieldsCore(new List<string>(), Fields))
         {
-            var fullName = string.Join('_', f.Path.Where(s => !string.IsNullOrEmpty(s)));
+            // Count separators before joining so a long fieldset name is never copied for every child.
+            if (f.Path.Sum(name => name.Length) + f.Path.Count - 1 > MaxFullNameLength)
+            {
+                errors.Add($"Form field names, including parent fieldset names, must be at most {MaxFullNameLength} characters.");
+                return false;
+            }
+            var fullName = string.Join('_', f.Path);
             if (!nameReturned.Add(fullName))
             {
                 errors.Add($"Form contains duplicate field names '{fullName}'");

@@ -286,23 +286,23 @@ public class FormDataService
     
     public void SetValues(Form form, JObject values)
     {
-        SetValues(new FormComponentContext(form), new List<string>(), values);
+        SetValues(new FormComponentContext(form), string.Empty, values);
     }
 
-    private void SetValues(FormComponentContext context, List<string> path, JObject values)
+    private void SetValues(FormComponentContext context, string prefix, JObject values)
     {
         foreach (var prop in values.Properties())
         {
-            List<string> propPath = new List<string>(path.Count + 1);
-            propPath.AddRange(path);
-            propPath.Add(prop.Name);
+            var separator = prefix.Length > 0 && prop.Name.Length > 0 ? "_" : string.Empty;
+            if (prefix.Length + separator.Length + prop.Name.Length > Form.MaxFullNameLength)
+                continue;
+            var fullName = prefix + separator + prop.Name;
             if (prop.Value.Type == JTokenType.Object)
             {
-                SetValues(context, propPath, (JObject)prop.Value);
+                SetValues(context, fullName, (JObject)prop.Value);
             }
             else if (prop.Value.Type == JTokenType.String)
             {
-                var fullName = string.Join('_', propPath.Where(s => !string.IsNullOrEmpty(s)));
                 if (context.FieldsByFullName.TryGetValue(fullName, out var f) && !f.Constant)
                 {
                     if (_formProviders.TypeToComponentProvider.TryGetValue(f.Type, out var formComponentProvider))

@@ -23,7 +23,7 @@
                         "description": "Overrides the operation in the request body for NFC programmer links.",
                         "schema": {
                             "type": "string",
-                            "enum": ["UpdateVersion", "Reset", "KeepVersion"]
+                            "enum": ["UpdateVersion", "Reset"]
                         }
                     }
                 ],
@@ -51,16 +51,14 @@
                                     "onExisting": {
                                         "type": "string",
                                         "x-enumNames": [
-                                            "KeepVersion",
                                             "UpdateVersion",
                                             "Reset"
                                         ],
                                         "enum": [
-                                            "KeepVersion",
                                             "UpdateVersion",
                                             "Reset"
                                         ],
-                                        "description": "Omit for a card that is not yet linked. `UpdateVersion` programs the card with new keys and consumes any reset authorization. `Reset` returns the current card keys and allows reprogramming. `KeepVersion` is a deprecated alias for `Reset` and also requires `LNURLW`."
+                                        "description": "Omit for a card that is not yet linked. `UpdateVersion` programs the card with new keys and consumes any reset authorization. `Reset` returns the current card keys and allows reprogramming."
                                     }
                                 }
                             }

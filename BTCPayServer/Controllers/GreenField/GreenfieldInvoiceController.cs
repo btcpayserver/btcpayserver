@@ -11,6 +11,7 @@ using BTCPayServer.Client.Models;
 using BTCPayServer.Data;
 using BTCPayServer.HostedServices;
 using BTCPayServer.Payments;
+using BTCPayServer.Payments.Lightning;
 using BTCPayServer.Payouts;
 using BTCPayServer.Rating;
 using BTCPayServer.Security.Greenfield;
@@ -630,6 +631,10 @@ namespace BTCPayServer.Controllers.Greenfield
                         var detailsObj = handler.ParsePaymentPromptDetails(details);
                         if (!includeSensitive)
                             handler.StripDetailsForNonOwner(detailsObj);
+                        // A different payment can settle the BTCPay invoice while this Lightning invoice is still unpaid.
+                        if (detailsObj is LigthningPaymentPromptDetails { Preimage: not null } lightning &&
+                            !payments.Any(p => p.Status == PaymentStatus.Settled && p.Id == lightning.PaymentHash?.ToString()))
+                            lightning.Preimage = null;
                         details = JToken.FromObject(detailsObj, handler.Serializer.ForAPI());
                     }
                     return new InvoicePaymentMethodDataModel

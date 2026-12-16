@@ -33,7 +33,7 @@ namespace BTCPayServer.Services.Rates
                 if (string.IsNullOrEmpty(market))
                     continue;
 
-                if (CurrencyPair.TryParse(market, out var pair))
+                if (TryParseMarket(market, out var pair))
                 {
                     var bid = item["bid"]?.Value<decimal>();
                     var ask = item["ask"]?.Value<decimal>();
@@ -46,6 +46,23 @@ namespace BTCPayServer.Services.Rates
             }
 
             return rates.ToArray();
+        }
+
+        // CoinDCX names markets by gluing the base and quote codes together (USDTINR, ETHUSDT, MATICINR).
+        // Split on the quote currency: the generic parser would read USDTINR as USD_TINR.
+        static readonly string[] QuoteCurrencies = { "USDT", "USDC", "INR", "BTC", "ETH", "BNB" };
+
+        static bool TryParseMarket(string market, out CurrencyPair pair)
+        {
+            foreach (var quote in QuoteCurrencies)
+            {
+                if (market.Length > quote.Length && market.EndsWith(quote, StringComparison.OrdinalIgnoreCase))
+                {
+                    pair = new CurrencyPair(market.Substring(0, market.Length - quote.Length), quote);
+                    return true;
+                }
+            }
+            return CurrencyPair.TryParse(market, out pair);
         }
     }
 }

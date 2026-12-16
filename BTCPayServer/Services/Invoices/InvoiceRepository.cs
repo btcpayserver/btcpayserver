@@ -179,6 +179,7 @@ namespace BTCPayServer.Services.Invoices
                 .Where(s => s.InvoiceId == invoiceId)
                 .Select(s => s.Delivery)
                 .OrderByDescending(s => s.Timestamp)
+                .Take(30)
                 .ToListAsync();
         }
 

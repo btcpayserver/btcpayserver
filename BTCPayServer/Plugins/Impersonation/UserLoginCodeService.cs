@@ -1,9 +1,15 @@
 #nullable enable
 using System;
 using System.Threading;
+using System.Threading.Tasks;
+using BTCPayServer.Blazor;
 using BTCPayServer.Data;
+using BTCPayServer.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using NBitcoin;
 using NBitcoin.DataEncoders;
 
@@ -15,8 +21,33 @@ public class UserLoginCodeService(IMemoryCache memoryCache)
 
     private const string PendingLogin = "PendingLoginCode";
     private readonly Lock _lock = new();
+    private readonly IHttpContextAccessor? _httpContextAccessor;
+
+    public UserLoginCodeService(IMemoryCache memoryCache, IHttpContextAccessor httpContextAccessor)
+        : this(memoryCache) => _httpContextAccessor = httpContextAccessor;
 
     public record Grant(string IssuerId, string IssuerStamp, string UserId, string UserStamp, DateTimeOffset Expires);
+
+    [Obsolete("Use Generate(ApplicationUser issuer, ApplicationUser user) instead.")]
+    public string Generate(string userId) => GenerateForRequest(userId).GetAwaiter().GetResult();
+
+    private async Task<string> GenerateForRequest(string userId)
+    {
+        // Legacy plugins pass only the target ID. The issuer must come from the signed-in request.
+        var context = _httpContextAccessor?.HttpContext
+            ?? throw new InvalidOperationException("Login codes require an active request.");
+        var services = context.RequestServices;
+        var issuer = await services.GetRequiredService<CircuitUserRevalidator>().Revalidate(context.User);
+        var authorization = services.GetRequiredService<IAuthorizationService>();
+        var permission = new PolicyRequirement(ImpersonationPlugin.CanImpersonateUser);
+        if (issuer is null || !(await authorization.AuthorizeAsync(context.User, userId, permission)).Succeeded)
+            throw new UnauthorizedAccessException();
+
+        var user = userId == issuer.Id
+            ? issuer
+            : await services.GetRequiredService<UserManager<ApplicationUser>>().FindByIdAsync(userId);
+        return Generate(issuer, user ?? throw new InvalidOperationException("User not found."));
+    }
 
     public string Generate(ApplicationUser issuer, ApplicationUser user)
     {

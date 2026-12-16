@@ -4391,7 +4391,9 @@ namespace BTCPayServer.Tests
 
             var secondAdmin = tester.NewAccount();
             await secondAdmin.GrantAccessAsync(true);
-            Assert.True(await adminClient.ApproveUser(secondAdmin.UserId, true, CancellationToken.None));
+            var secondAdminData = await adminClient.GetUserByIdOrEmail(secondAdmin.UserId);
+            Assert.True(secondAdminData.RequiresApproval);
+            Assert.True(secondAdminData.Approved);
             var secondAdminClient = await secondAdmin.CreateClient(Policies.Unrestricted);
 
             // lock the original admin, so secondAdmin is the only one who can log in

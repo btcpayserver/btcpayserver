@@ -184,7 +184,7 @@ namespace BTCPayServer.Controllers.Greenfield
         [Route("~/api/v1/pull-payments/{pullPaymentId}/boltcards")]
         [AllowAnonymous]
         [RequestSizeLimit(16 * 1024)]
-        public async Task<IActionResult> RegisterBoltcard(string pullPaymentId, RegisterBoltcardRequest request, string? onExisting = null)
+        public async Task<IActionResult> RegisterBoltcard(string pullPaymentId, RegisterBoltcardRequest request, [FromQuery] OnExistingBehavior? onExisting = null)
         {
             if (pullPaymentId is null)
                 return PullPaymentNotFound();
@@ -227,61 +227,50 @@ namespace BTCPayServer.Controllers.Greenfield
                 return this.CreateAPIError(400, "lnurl-not-supported", "This pull payment currency should be BTC or SATS and accept lightning");
             }
 
-            // Passing onExisting as a query parameter is used by deeplink
-            request.OnExisting = onExisting switch
+            // The NFC programmer receives the operation in the deeplink URL.
+            onExisting ??= request.OnExisting;
+            if (!ModelState.IsValid || (onExisting is { } behavior && !Enum.IsDefined(behavior)))
             {
-                nameof(OnExistingBehavior.UpdateVersion) => OnExistingBehavior.UpdateVersion,
-                nameof(OnExistingBehavior.KeepVersion) => OnExistingBehavior.KeepVersion,
-                _ => request.OnExisting
-            };
+                ModelState.AddModelError(nameof(request.OnExisting), "Unknown Boltcard operation");
+                return this.CreateValidationError(ModelState);
+            }
 
             BoltcardKeys keys;
             int version;
 
-            var registration = await _dbContextFactory.GetBoltcardRegistration(issuerKey, request.UID);
-            if (request.OnExisting is OnExistingBehavior.UpdateVersion ||
-                (request.OnExisting is null && registration?.PullPaymentId is null))
+            if (onExisting is null or OnExistingBehavior.UpdateVersion)
             {
-                version = await _dbContextFactory.LinkBoltcardToPullPayment(pullPaymentId, issuerKey, request.UID, request.OnExisting);
+                var linked = await _dbContextFactory.TryLinkBoltcardToPullPayment(pullPaymentId, issuerKey, request.UID,
+                    updateVersion: onExisting is OnExistingBehavior.UpdateVersion);
+                if (linked is null)
+                {
+                    ModelState.AddModelError(nameof(request.UID), "This card is already registered. Reset it before moving it to another pull payment.");
+                    return this.CreateValidationError(ModelState);
+                }
+                version = linked.Value;
                 keys = issuerKey.CreatePullPaymentCardKey(request.UID, version, pullPaymentId).DeriveBoltcardKeys(issuerKey);
             }
             else
             {
-                if (registration?.PullPaymentId is null)
+                // Reset and its legacy name KeepVersion both require a verified card read.
+                if (picc is null || ExtractC(request.LNURLW) is not { } c)
                 {
-                    ModelState.AddModelError(nameof(request.UID), "This card isn't registered");
+                    ModelState.AddModelError(nameof(request.LNURLW), "Reset requires an LNURLW with p and c parameters.");
                     return this.CreateValidationError(ModelState);
                 }
-                if (pullPaymentId != registration.PullPaymentId)
+                var registration = await _dbContextFactory.GetBoltcardRegistration(issuerKey, request.UID);
+                if (registration?.PullPaymentId != pullPaymentId)
                 {
-                    ModelState.AddModelError(nameof(request.UID), "This card is registered on a different pull payment");
+                    ModelState.AddModelError(nameof(request.UID), "This card isn't registered on this pull payment.");
                     return this.CreateValidationError(ModelState);
                 }
-                var ppId = registration.PullPaymentId;
-                version = registration.Version;
-                int retryCount = 0;
-retry:
-                keys = issuerKey.CreatePullPaymentCardKey(request!.UID, version, ppId).DeriveBoltcardKeys(issuerKey);
-
-                // The server version may be higher than the card.
-                // If that is the case, let's try a few versions until we find the right one
-                // by checking c.
-                if (request?.LNURLW is { } lnurlw &&
-                    ExtractC(lnurlw) is string c &&
-                    picc is not null)
+                var reset = await _dbContextFactory.TryResetBoltcard(issuerKey, registration, picc, c);
+                if (reset is null)
                 {
-                    if (!keys.AuthenticationKey.CheckSunMac(c, picc))
-                    {
-                        retryCount++;
-                        version--;
-                        if (version < 0 || retryCount > 5)
-                        {
-                            ModelState.AddModelError(nameof(request.UID), "Unable to get keys of this card, it might be caused by a version mismatch");
-                            return this.CreateValidationError(ModelState);
-                        }
-                        goto retry;
-                    }
+                    ModelState.AddModelError(nameof(request.LNURLW), "Unable to verify the card. Check the card and key version.");
+                    return this.CreateValidationError(ModelState);
                 }
+                (keys, version) = reset.Value;
             }
 
             var boltcardUrl = Url.Action(nameof(UIBoltcardController.GetWithdrawRequest), "UIBoltcard");
@@ -305,14 +294,9 @@ retry:
         {
             if (url is null || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
                 return null;
-            int num = uri.AbsoluteUri.IndexOf('?');
-            if (num == -1)
-                return null;
-            string input = uri.AbsoluteUri.Substring(num);
-            Match match = Regex.Match(input, param + "=([a-f0-9A-F]{" + size + "})");
-            if (!match.Success)
-                return null;
-            return match.Groups[1].Value;
+            var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+            return query.TryGetValue(param, out var value) && value.Count == 1 &&
+                   value[0] is { } hex && hex.Length == size && hex.All(Uri.IsHexDigit) ? hex : null;
         }
         public static string? ExtractP(string? url) => Extract(url, "p", 32);
         public static string? ExtractC(string? url) => Extract(url, "c", 16);

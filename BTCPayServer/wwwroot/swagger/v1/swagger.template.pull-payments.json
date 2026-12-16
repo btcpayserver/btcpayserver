@@ -14,36 +14,53 @@
             ],
             "post": {
                 "operationId": "PullPayments_LinkBoltcard",
-                "summary": "Link a boltcard to a pull payment",
-                "description": "Linking a boltcard to a pull payment will allow you to pay via NFC with it, the money will be sent from the pull payment. The boltcard keys are generated using [Deterministic Boltcard Key Generation](https://github.com/boltcard/boltcard/blob/main/docs/DETERMINISTIC.md).",
+                "summary": "Program or reset a Boltcard",
+                "description": "Use the pull payment link to request [deterministic keys](https://github.com/boltcard/boltcard/blob/main/docs/DETERMINISTIC.md) for the NFC programmer. To move a card, first request a reset from its current pull payment. A verified reset allows the next setup to use a different pull payment even if the programmer does not finish wiping the card. Requesting reset keys does not disable payments.",
+                "parameters": [
+                    {
+                        "name": "onExisting",
+                        "in": "query",
+                        "description": "Overrides the operation in the request body for NFC programmer links.",
+                        "schema": {
+                            "type": "string",
+                            "enum": ["UpdateVersion", "Reset", "KeepVersion"]
+                        }
+                    }
+                ],
                 "requestBody": {
                     "description": "The JSON request body must not exceed 16 KiB. Unknown properties are ignored.",
                     "content": {
                         "application/json": {
                             "schema": {
-                                "required": [
-                                    "UID"
+                                "oneOf": [
+                                    { "required": ["UID"] },
+                                    { "required": ["LNURLW"] }
                                 ],
                                 "type": "object",
                                 "properties": {
                                     "UID": {
                                         "type": "string",
                                         "example": "46ab87ff36a3b7",
-                                        "description": "The `UID` of the NTag424",
+                                        "description": "The 7-byte NTAG424 UID in hexadecimal for setup.",
                                         "nullable": false
+                                    },
+                                    "LNURLW": {
+                                        "type": "string",
+                                        "description": "The URL read from the card. Reset requires both the encrypted card data (`p`) and a valid authentication code (`c`)."
                                     },
                                     "onExisting": {
                                         "type": "string",
                                         "x-enumNames": [
                                             "KeepVersion",
-                                            "UpdateVersion"
+                                            "UpdateVersion",
+                                            "Reset"
                                         ],
                                         "enum": [
                                             "KeepVersion",
-                                            "UpdateVersion"
+                                            "UpdateVersion",
+                                            "Reset"
                                         ],
-                                        "default": "UpdateVersion",
-                                        "description": "What to do if the boltcard is already linked.\n * `KeepVersion` will return the keys (K0-K4) that are already registered.\n * `UpdateVersion` will increment the version of the key, and thus return different keys (K0-K4). (See [Deterministic Boltcard Key Generation](https://github.com/boltcard/boltcard/blob/main/docs/DETERMINISTIC.md))"
+                                        "description": "Omit for a card that is not yet linked. `UpdateVersion` programs the card with new keys and consumes any reset authorization. `Reset` returns the current card keys and allows reprogramming. `KeepVersion` is a deprecated alias for `Reset` and also requires `LNURLW`."
                                     }
                                 }
                             }
@@ -52,7 +69,7 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "The boltcard has been linked to the pull payment.",
+                        "description": "The keys to program or reset the card.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -93,6 +110,16 @@
                                             "example": "02a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b"
                                         }
                                     }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid card data, missing reset proof, or the card is already linked and cannot be reassigned.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationProblemDetails"
                                 }
                             }
                         }

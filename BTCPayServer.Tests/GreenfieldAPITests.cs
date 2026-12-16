@@ -4329,7 +4329,7 @@ namespace BTCPayServer.Tests
         [Trait("Integration", "Integration")]
         public async Task ApproveUserTests()
         {
-            using var tester = CreateServerTester();
+            using var tester = CreateServerTester(newDb: true);
             await tester.StartAsync();
             var admin = tester.NewAccount();
             await admin.GrantAccessAsync(true);

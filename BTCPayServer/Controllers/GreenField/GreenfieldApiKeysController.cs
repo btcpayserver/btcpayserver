@@ -43,7 +43,8 @@ namespace BTCPayServer.Controllers.Greenfield
         public Task<IActionResult> CreateAPIKey(CreateApiKeyRequest request)
         => CreateUserAPIKey(User.GetId(), request);
 
-        [HttpPost("~/api/v1/users/{idOrEmail}/api-keys")]
+        [LegacyRoute("POST", "~/api/v1/users/{idOrEmail}/api-keys")]
+        [HttpPost("~/api/v1/api-keys/users/{idOrEmail}")]
         [Authorize(Policy = Policies.CanModifyServerSettings, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         public async Task<IActionResult> CreateUserAPIKey(string idOrEmail, CreateApiKeyRequest request)
         {
@@ -122,7 +123,8 @@ namespace BTCPayServer.Controllers.Greenfield
         public Task<IActionResult> RevokeAPIKey(string apiKeyId)
         => RevokeAPIKey(User.GetId(), apiKeyId);
 
-        [HttpDelete("~/api/v1/users/{idOrEmail}/api-keys/{apiKeyId}", Order = 1)]
+        [LegacyRoute("DELETE", "~/api/v1/users/{idOrEmail}/api-keys/{apiKeyId}", Order = 1)]
+        [HttpDelete("~/api/v1/api-keys/users/{idOrEmail}/{apiKeyId}")]
         [Authorize(Policy = Policies.CanManageUsers, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         public async Task<IActionResult> RevokeAPIKey(string idOrEmail, string apiKeyId)
         {

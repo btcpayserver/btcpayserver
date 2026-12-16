@@ -26,8 +26,10 @@ may create one that outlives it.
 
 To limit which request paths a key can call, turn on **Enable path restrictions**
 when creating it, or set `pathPolicy` through the API. Use Allow/Deny rules to
-choose paths and HTTP methods; see `/docs` for the format. Equivalent route aliases
-are checked together, and the first matching rule wins.
+choose paths and HTTP methods; see `/docs` for the format. The first matching rule wins.
+
+To limit access to specific stores, scope the key's permissions to those stores.
+New keys do not inherit the caller's path policy.
 
 ## Basic authentication
 

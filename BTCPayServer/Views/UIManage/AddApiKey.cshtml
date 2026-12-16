@@ -62,7 +62,7 @@
                     <label asp-for="PathPolicy" class="form-label" text-translate="true">Path policy</label>
                     <textarea asp-for="PathPolicy" class="form-control font-monospace api-key-path-policy__editor" rows="5"
                               aria-describedby="path-policy-help" spellcheck="false"
-                              placeholder="ALLOW GET,HEAD /api/v1/stores/*/invoices/**&#10;DEFAULT DENY"></textarea>
+                              placeholder="ALLOW GET /api/v1/stores/*/invoices&#10;ALLOW GET /api/v1/invoices/*&#10;DEFAULT DENY"></textarea>
                     <span asp-validation-for="PathPolicy" class="text-danger api-key-path-policy__error"></span>
                     <div id="path-policy-help" class="form-text">
                         <p text-translate="true">Optional restrictions in addition to permissions. Leave blank for no path restriction. The first matching rule wins.</p>

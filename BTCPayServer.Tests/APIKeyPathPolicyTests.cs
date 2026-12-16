@@ -32,25 +32,6 @@ public class APIKeyPathPolicyTests
     }
 
     [Theory]
-    [InlineData("DENY * /stores/store1/invoices/**\nDEFAULT ALLOW", false)]
-    [InlineData("DENY * /invoices/**\nDEFAULT ALLOW", false)]
-    [InlineData("ALLOW GET /stores/store1/invoices/**\nDEFAULT DENY", true)]
-    [InlineData("ALLOW GET /invoices/**\nDEFAULT DENY", true)]
-    [InlineData("DENY * /stores/store2/invoices/**\nDEFAULT ALLOW", true)]
-    [InlineData("DENY POST /stores/store1/invoices/**\nDEFAULT ALLOW", true)]
-    [InlineData("ALLOW GET /invoices/123\nDENY * /stores/store1/invoices/**\nDEFAULT DENY", true)]
-    [InlineData("DENY * /stores/store1/invoices/**\nALLOW GET /invoices/123\nDEFAULT ALLOW", false)]
-    [InlineData("ALLOW GET /stores/store1/invoices/123\nDENY * /invoices/**\nDEFAULT DENY", true)]
-    [InlineData("DENY * /invoices/**\nALLOW GET /stores/store1/invoices/123\nDEFAULT ALLOW", false)]
-    public void FirstMatchingRuleAcrossAllAliasesWins(string text, bool allowed)
-    {
-        Assert.True(APIKeyPathPolicy.TryParse(text, out var policy, out var error), error);
-        string[] paths = ["/invoices/123", "/stores/store1/invoices/123"];
-        Assert.Equal(allowed, policy.Allows("GET", paths));
-        Assert.Equal(allowed, policy.Allows("GET", new[] { paths[1], paths[0] }));
-    }
-
-    [Theory]
     [InlineData("GET")]
     [InlineData("get")]
     [InlineData("gEt")]
@@ -98,7 +79,6 @@ public class APIKeyPathPolicyTests
         {
             Assert.True(APIKeyPathPolicy.TryParse(text, out var policy, out _));
             Assert.False(policy.Allows(method, path));
-            Assert.False(policy.Allows(method, new[] { "/safe", path }));
         }
     }
 
@@ -137,6 +117,5 @@ public class APIKeyPathPolicyTests
         context.Request.Path = path;
         context.Features.Get<IHttpRequestFeature>().RawTarget = rawTarget;
         Assert.Equal(allowed, policy.Allows(context.Request));
-        Assert.Equal(allowed, policy.Allows(context.Request, [path]));
     }
 }

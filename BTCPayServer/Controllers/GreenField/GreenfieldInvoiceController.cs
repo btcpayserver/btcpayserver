@@ -124,7 +124,7 @@ namespace BTCPayServer.Controllers.Greenfield
 
         [Authorize(Policy = Policies.CanViewInvoices,
             AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
-        [HttpGet("~/api/v1/stores/{storeId}/invoices/{invoiceId}")]
+        [LegacyRoute("GET", "~/api/v1/stores/{storeId}/invoices/{invoiceId}")]
         [HttpGet("~/api/v1/invoices/{invoiceId}")]
         public async Task<IActionResult> GetInvoice(string? storeId, string invoiceId, [FromQuery] bool includePaymentMethods = false)
         {
@@ -136,7 +136,7 @@ namespace BTCPayServer.Controllers.Greenfield
 
         [Authorize(Policy = Policies.CanModifyInvoices,
             AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
-        [HttpDelete("~/api/v1/stores/{storeId}/invoices/{invoiceId}")]
+        [LegacyRoute("DELETE", "~/api/v1/stores/{storeId}/invoices/{invoiceId}")]
         [HttpDelete("~/api/v1/invoices/{invoiceId}")]
         public async Task<IActionResult> ArchiveInvoice(string? storeId, string invoiceId)
         {
@@ -149,7 +149,7 @@ namespace BTCPayServer.Controllers.Greenfield
 
         [Authorize(Policy = Policies.CanModifyInvoices,
             AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
-        [HttpPut("~/api/v1/stores/{storeId}/invoices/{invoiceId}")]
+        [LegacyRoute("PUT", "~/api/v1/stores/{storeId}/invoices/{invoiceId}")]
         [HttpPut("~/api/v1/invoices/{invoiceId}")]
         public async Task<IActionResult> UpdateInvoice(string? storeId, string invoiceId, UpdateInvoiceRequest request)
         {
@@ -245,7 +245,7 @@ namespace BTCPayServer.Controllers.Greenfield
 
         [Authorize(Policy = Policies.CanManageInvoiceStatus,
             AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
-        [HttpPost("~/api/v1/stores/{storeId}/invoices/{invoiceId}/status")]
+        [LegacyRoute("POST", "~/api/v1/stores/{storeId}/invoices/{invoiceId}/status")]
         [HttpPost("~/api/v1/invoices/{invoiceId}/status")]
         public async Task<IActionResult> MarkInvoiceStatus(string? storeId, string invoiceId,
             MarkInvoiceStatusRequest request)
@@ -268,7 +268,7 @@ namespace BTCPayServer.Controllers.Greenfield
 
         [Authorize(Policy = Policies.CanModifyInvoices,
             AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
-        [HttpPost("~/api/v1/stores/{storeId}/invoices/{invoiceId}/unarchive")]
+        [LegacyRoute("POST", "~/api/v1/stores/{storeId}/invoices/{invoiceId}/unarchive")]
         [HttpPost("~/api/v1/invoices/{invoiceId}/unarchive")]
         public async Task<IActionResult> UnarchiveInvoice(string? storeId, string invoiceId)
         {
@@ -291,7 +291,7 @@ namespace BTCPayServer.Controllers.Greenfield
 
         [Authorize(Policy = Policies.CanViewInvoices,
             AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
-        [HttpGet("~/api/v1/stores/{storeId}/invoices/{invoiceId}/payment-methods")]
+        [LegacyRoute("GET", "~/api/v1/stores/{storeId}/invoices/{invoiceId}/payment-methods")]
         [HttpGet("~/api/v1/invoices/{invoiceId}/payment-methods")]
         public async Task<IActionResult> GetInvoicePaymentMethods(string? storeId, string invoiceId, bool onlyAccountedPayments = true, bool includeSensitive = false)
         {
@@ -307,7 +307,7 @@ namespace BTCPayServer.Controllers.Greenfield
 
         [Authorize(Policy = Policies.CanViewInvoices,
             AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
-        [HttpPost("~/api/v1/stores/{storeId}/invoices/{invoiceId}/payment-methods/{paymentMethod}/activate")]
+        [LegacyRoute("POST", "~/api/v1/stores/{storeId}/invoices/{invoiceId}/payment-methods/{paymentMethod}/activate")]
         [HttpPost("~/api/v1/invoices/{invoiceId}/payment-methods/{paymentMethod}/activate")]
         public async Task<IActionResult> ActivateInvoicePaymentMethod(string? storeId, string invoiceId, string paymentMethod)
         {
@@ -324,7 +324,7 @@ namespace BTCPayServer.Controllers.Greenfield
 
         [Authorize(Policy = Policies.CanCreateNonApprovedPullPayments,
             AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
-        [HttpPost("~/api/v1/stores/{storeId}/invoices/{invoiceId}/refund")]
+        [LegacyRoute("POST", "~/api/v1/stores/{storeId}/invoices/{invoiceId}/refund")]
         [HttpPost("~/api/v1/invoices/{invoiceId}/refund")]
         public async Task<IActionResult> RefundInvoice(
             string? storeId,
@@ -535,7 +535,7 @@ namespace BTCPayServer.Controllers.Greenfield
 
         [Authorize(Policy = Policies.CanCreateNonApprovedPullPayments,
     AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
-        [HttpGet("~/api/v1/stores/{storeId}/invoices/{invoiceId}/refund/{paymentMethodId}")]
+        [LegacyRoute("GET", "~/api/v1/stores/{storeId}/invoices/{invoiceId}/refund/{paymentMethodId}")]
         [HttpGet("~/api/v1/invoices/{invoiceId}/refund/{paymentMethodId}")]
         public async Task<IActionResult> GetInvoiceRefundTriggerData(string? storeId, string invoiceId, string paymentMethodId, CancellationToken cancellationToken)
         {

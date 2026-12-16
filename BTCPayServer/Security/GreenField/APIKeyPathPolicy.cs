@@ -77,7 +77,7 @@ public sealed class APIKeyPathPolicy
         return true;
     }
 
-    public bool Allows(HttpRequest request, IReadOnlyList<string>? equivalentPaths = null)
+    public bool Allows(HttpRequest request)
     {
         var rawPath = request.HttpContext.Features.Get<IHttpRequestFeature>()?.RawTarget?.Split('?')[0];
         if (rawPath is not null &&
@@ -89,34 +89,37 @@ public sealed class APIKeyPathPolicy
             rawPath = pathStart < 0 ? "/" : rawPath[pathStart..];
         }
         return (rawPath is null || !HasAmbiguousPath(rawPath)) &&
-               Allows(request.Method, equivalentPaths is null
-                   ? [request.Path.Value ?? "/"]
-                   : new[] { request.Path.Value ?? "/" }.Concat(equivalentPaths).ToArray());
+               Allows(request.Method, request.Path.Value ?? "/");
     }
 
     public bool Allows(string method, string path)
-        => Allows(method, new[] { path });
-
-    public bool Allows(string method, IReadOnlyList<string> paths)
     {
         // Match routing's case-insensitive verbs without folding non-ASCII characters into valid methods.
         if (string.IsNullOrEmpty(method) || method.Any(c => !char.IsAsciiLetter(c)) ||
-            paths.Count == 0 || paths.Any(HasAmbiguousPath))
+            HasAmbiguousPath(path))
             return false;
         method = method.ToUpperInvariant();
-        var pathsSegments = paths.Select(GetSegments).ToArray();
-        // Rule order takes precedence over alias order; DEFAULT applies only if none match.
+        var segments = GetSegments(path);
         foreach (var rule in _rules)
         {
             if (rule.Methods[0] != "*" && !rule.Methods.Contains(method, StringComparer.Ordinal))
                 continue;
-            if (pathsSegments.Any(segments =>
-                    (rule.Recursive ? segments.Length >= rule.Segments.Length : segments.Length == rule.Segments.Length) &&
-                    !rule.Segments.Where((s, i) => s != "*" &&
-                        !s.Equals(segments[i], StringComparison.OrdinalIgnoreCase)).Any()))
+            if (Matches(rule, segments))
                 return rule.Allow;
         }
         return _defaultAllow;
+    }
+
+    private static bool Matches(Rule rule, string[] segments)
+    {
+        if (rule.Recursive ? segments.Length < rule.Segments.Length : segments.Length != rule.Segments.Length)
+            return false;
+        for (var i = 0; i < rule.Segments.Length; i++)
+        {
+            if (rule.Segments[i] != "*" && !rule.Segments[i].Equals(segments[i], StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        return true;
     }
 
     // Inspect both Request.Path and the original target: servers may already have

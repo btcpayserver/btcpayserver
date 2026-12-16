@@ -49,11 +49,64 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
 
         await AssertRawRequestEnforcement(tester, accountClient);
         await AssertAuthenticationBoundaries(tester, user, accountClient);
+        await AssertUserKeyRoutes(tester, user, accountClient);
+    }
+
+    private static async Task AssertUserKeyRoutes(ServerTester tester, TestAccount user, BTCPayServerClient accountClient)
+    {
+        var other = tester.NewAccount();
+        await other.RegisterAsync();
+        var request = new CreateApiKeyRequest { Permissions = [Permission.Create(Policies.CanModifyServerSettings)] };
+        foreach (var policy in new[]
+                 {
+                     "DENY POST /api/v1/api-keys/**\nDEFAULT ALLOW",
+                     "ALLOW POST /api/v1/users/**\nDEFAULT DENY",
+                     "ALLOW POST /api/v1/api-keys\nDEFAULT DENY"
+                 })
+        {
+            var key = await accountClient.CreateAPIKey(new CreateApiKeyRequest { Permissions = request.Permissions, PathPolicy = policy });
+            var restricted = user.CreateClientFromAPIKey(key.ApiKey);
+            await AssertEx.AssertApiError(401, "unauthenticated", () => restricted.CreateAPIKey(user.UserId, request));
+            await AssertEx.AssertApiError(401, "unauthenticated", () => restricted.CreateAPIKey(other.UserId, request));
+        }
+
+        var delegated = await accountClient.CreateAPIKey(new CreateApiKeyRequest
+        {
+            Permissions = request.Permissions,
+            PathPolicy = $"ALLOW POST /api/v1/api-keys/users/{other.UserId}\nDEFAULT DENY"
+        });
+        var issuer = user.CreateClientFromAPIKey(delegated.ApiKey);
+        var issued = await issuer.CreateAPIKey(other.UserId, request);
+        Assert.Null(issued.PathPolicy);
+        await AssertEx.AssertApiError(401, "unauthenticated", () => issuer.CreateAPIKey(user.UserId, request));
+
+        var restrictedKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest
+        {
+            Permissions = [Permission.Create(Policies.Unrestricted)],
+            PathPolicy = "DEFAULT ALLOW"
+        });
+        var client = user.CreateClientFromAPIKey(restrictedKey.ApiKey);
+        FormattableString legacyCreate = $"api/v1/users/{other.UserId}/api-keys";
+        FormattableString legacyRevoke = $"api/v1/users/{other.UserId}/api-keys/{issued.Id}";
+        await AssertEx.AssertApiError(401, "unauthenticated",
+            () => client.SendHttpRequest(legacyCreate, request, HttpMethod.Post));
+        await AssertEx.AssertApiError(401, "unauthenticated",
+            () => client.SendHttpRequest(legacyRevoke, queryPayload: null, method: HttpMethod.Delete));
+        await client.RevokeAPIKey(other.UserId, issued.Id);
+
+        // Older clients can still use both routes with Basic auth or a key without a path policy.
+        foreach (var compatible in new[] { accountClient, await user.CreateClient(Policies.Unrestricted) })
+        {
+            await compatible.SendHttpRequest(legacyCreate, request, HttpMethod.Post);
+            var key = await compatible.CreateAPIKey(other.UserId, request);
+            await compatible.SendHttpRequest($"api/v1/users/{other.UserId}/api-keys/{key.Id}", queryPayload: null, method: HttpMethod.Delete);
+            await AssertEx.AssertApiError(401, "unauthenticated", () => other.CreateClientFromAPIKey(key.ApiKey).GetCurrentAPIKeyInfo());
+        }
     }
 
     [Fact]
     [Trait("Integration", "Integration")]
-    public async Task AliasesShareOrderedRulesAndRespectResourceBoundaries()
+    public async Task PathRestrictedKeysRequireCanonicalRoutes()
     {
         using var tester = CreateServerTester();
         await tester.StartAsync();
@@ -69,18 +122,16 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
     private static async Task AssertInvoiceAliases(ServerTester tester, TestAccount user, BTCPayServerClient accountClient)
     {
         var invoice = await accountClient.CreateInvoice(user.StoreId, new CreateInvoiceRequest { Amount = 0.001m, Currency = "BTC" });
-        var otherStore = await accountClient.CreateStore(new CreateStoreRequest { Name = "Other store" });
         FormattableString shortPath = $"api/v1/invoices/{invoice.Id}";
         FormattableString storePath = $"api/v1/stores/{user.StoreId}/invoices/{invoice.Id}";
+        Assert.Equal(invoice.Id, (await accountClient.SendHttpRequest<InvoiceData>(storePath)).Id);
         var policies = new[]
         {
-            ($"DENY * /api/v1/stores/{user.StoreId}/invoices/**\nDEFAULT ALLOW", false),
+            ($"DENY * /api/v1/stores/{user.StoreId}/invoices/**\nDEFAULT ALLOW", true),
             ("DENY * /api/v1/invoices/**\nDEFAULT ALLOW", false),
-            ($"ALLOW GET /api/v1/stores/{user.StoreId}/invoices/**\nDEFAULT DENY", true),
+            ($"ALLOW GET /api/v1/stores/{user.StoreId}/invoices/**\nDEFAULT DENY", false),
             ("ALLOW GET /api/v1/invoices/**\nDEFAULT DENY", true),
-            ($"DENY * /api/v1/stores/{otherStore.Id}/invoices/**\nDEFAULT ALLOW", true),
-            ($"ALLOW GET /{shortPath}\nDENY * /api/v1/stores/{user.StoreId}/invoices/**\nDEFAULT DENY", true),
-            ($"DENY * /api/v1/stores/{user.StoreId}/invoices/**\nALLOW GET /{shortPath}\nDEFAULT ALLOW", false)
+            ($"ALLOW GET /{storePath}\nDEFAULT ALLOW", true)
         };
         foreach (var (policy, allowed) in policies)
         {
@@ -89,36 +140,37 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
                 Permissions = [Permission.Create(Policies.CanViewInvoices)],
                 PathPolicy = policy
             });
-            var client = user.CreateClientFromAPIKey(key.ApiKey);
-            foreach (var path in new[] { shortPath, storePath })
-            {
-                Assert.Equal(allowed ? HttpStatusCode.OK : HttpStatusCode.Unauthorized,
-                    await SendRawRequest(tester, key.ApiKey, "gEt", $"/{path}"));
-                if (allowed)
-                    Assert.Equal(invoice.Id, (await client.SendHttpRequest<InvoiceData>(path)).Id);
-                else
-                {
-                    await AssertEx.AssertApiError(401, "unauthenticated", () => client.SendHttpRequest<object>(path));
-                    await AssertEx.AssertApiError(401, "unauthenticated", () => client.SendHttpRequest<object>($"{path}/payment-methods"));
-                }
-            }
+            Assert.Equal(allowed ? HttpStatusCode.OK : HttpStatusCode.Unauthorized,
+                await SendRawRequest(tester, key.ApiKey, "gEt", $"/{shortPath}"));
+            Assert.Equal(HttpStatusCode.Unauthorized, await SendRawRequest(tester, key.ApiKey, "gEt", $"/{storePath}"));
         }
 
         var defaultAllow = await accountClient.CreateAPIKey(new CreateApiKeyRequest
         {
-            Permissions = [Permission.Create(Policies.CanViewInvoices)],
+            Permissions = [Permission.Create(Policies.Unrestricted)],
             PathPolicy = "DEFAULT ALLOW"
         });
         var defaultClient = user.CreateClientFromAPIKey(defaultAllow.ApiKey);
-        // Neither a fabricated owner nor a missing resource may produce a guessed alias.
+        Assert.Equal(invoice.Id, (await defaultClient.GetInvoice(invoice.Id)).Id);
+        Assert.Equal("BTC-CHAIN", (await defaultClient.GetStorePaymentMethod(user.StoreId, "BTC-CHAIN")).PaymentMethodId);
+        Assert.Equal("BTC-CHAIN", (await accountClient.GetStorePaymentMethod(user.StoreId, "BTC")).PaymentMethodId);
+        foreach (var path in new FormattableString[]
+                 {
+                     $"{storePath}/payment-methods",
+                     $"{shortPath}/refund/BTC",
+                     $"api/v1/stores/{user.StoreId}/payment-methods/BTC_OffChain",
+                     $"api/v1/stores/{user.StoreId}/payment-methods/BTC/wallet",
+                     $"api/v1/stores/{user.StoreId}/payout-processors/LightningAutomatedPayoutSenderFactory/BTC-LightningNetwork",
+                     $"api/v1/stores/{user.StoreId}/payout-processors/OnChainAutomatedPayoutSenderFactory/BTC_OnChain"
+                 })
+            await AssertEx.AssertApiError(401, "unauthenticated", () => defaultClient.SendHttpRequest<object>(path));
         await AssertEx.AssertApiError(401, "unauthenticated",
-            () => defaultClient.SendHttpRequest<object>($"api/v1/stores/{otherStore.Id}/invoices/{invoice.Id}"));
-        await AssertEx.AssertApiError(401, "unauthenticated", () => defaultClient.GetInvoice("missing"));
+            () => defaultClient.SendHttpRequest<object>($"{shortPath}/payment-methods/BTC/activate", method: HttpMethod.Post));
 
         var noPermission = await accountClient.CreateAPIKey(new CreateApiKeyRequest
         {
             Permissions = [Permission.Create(Policies.CanViewProfile)],
-            PathPolicy = $"ALLOW GET /api/v1/stores/{user.StoreId}/invoices/**\nDEFAULT DENY"
+            PathPolicy = "ALLOW GET /api/v1/invoices/**\nDEFAULT DENY"
         });
         await AssertEx.AssertPermissionError(Policies.CanViewInvoices,
             () => user.CreateClientFromAPIKey(noPermission.ApiKey).GetInvoice(invoice.Id));
@@ -141,9 +193,9 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
         var updateKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest
         {
             Permissions = [Permission.Create(Policies.CanModifyPaymentRequests)],
-            PathPolicy = $"ALLOW PUT /api/v1/stores/{user.StoreId}/payment-requests/**\nDEFAULT DENY"
+            PathPolicy = "ALLOW PUT /api/v1/payment-requests/**\nDEFAULT DENY"
         });
-        paymentRequest.Title = "Updated through an alias";
+        paymentRequest.Title = "Updated";
         var updated = await user.CreateClientFromAPIKey(updateKey.ApiKey).UpdatePaymentRequest(paymentRequest.Id, paymentRequest);
         Assert.Equal(paymentRequest.Title, updated.Title);
 
@@ -156,28 +208,23 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
         {
             Amount = 0.0001m, Destination = address.ToString(), PayoutMethodId = "BTC"
         });
-        var denyKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest
+        var allowKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest
         {
             Permissions = [Permission.Create(Policies.Unrestricted)],
-            PathPolicy = $"DENY * /api/v1/stores/{user.StoreId}/payment-requests/**\n" +
-                         $"DENY * /api/v1/stores/{user.StoreId}/pull-payments/**\n" +
-                         $"DENY * /api/v1/stores/{user.StoreId}/payouts/**\nDEFAULT ALLOW"
+            PathPolicy = "DEFAULT ALLOW"
         });
-        var denyClient = user.CreateClientFromAPIKey(denyKey.ApiKey);
+        var allowClient = user.CreateClientFromAPIKey(allowKey.ApiKey);
         var operations = new (FormattableString Path, HttpMethod Method)[]
         {
-            ($"api/v1/payment-requests/{paymentRequest.Id}", HttpMethod.Get),
-            ($"api/v1/payment-requests/{paymentRequest.Id}", HttpMethod.Put),
-            ($"api/v1/payment-requests/{paymentRequest.Id}/pay", HttpMethod.Post),
-            ($"api/v1/pull-payments/{pullPayment.Id}", HttpMethod.Delete),
-            ($"api/v1/payouts/{payout.Id}", HttpMethod.Get),
-            ($"api/v1/payouts/{payout.Id}/mark-paid", HttpMethod.Post),
             ($"api/v1/stores/{user.StoreId}/payment-requests/{paymentRequest.Id}", HttpMethod.Get),
+            ($"api/v1/stores/{user.StoreId}/payment-requests/{paymentRequest.Id}", HttpMethod.Put),
+            ($"api/v1/stores/{user.StoreId}/payment-requests/{paymentRequest.Id}/pay", HttpMethod.Post),
             ($"api/v1/stores/{user.StoreId}/pull-payments/{pullPayment.Id}", HttpMethod.Delete),
-            ($"api/v1/stores/{user.StoreId}/payouts/{payout.Id}", HttpMethod.Get)
+            ($"api/v1/stores/{user.StoreId}/payouts/{payout.Id}", HttpMethod.Get),
+            ($"api/v1/stores/{user.StoreId}/payouts/{payout.Id}/mark-paid", HttpMethod.Post)
         };
         foreach (var (path, method) in operations)
-            await AssertEx.AssertApiError(401, "unauthenticated", () => denyClient.SendHttpRequest<object>(path, method: method));
+            await AssertEx.AssertApiError(401, "unauthenticated", () => allowClient.SendHttpRequest<object>(path, method: method));
     }
 
     private static async Task AssertWebhookAndRateAliases(TestAccount user, BTCPayServerClient accountClient)
@@ -186,41 +233,31 @@ public class APIKeyPathPolicyIntegrationTests(ITestOutputHelper helper) : UnitTe
             new CreateStoreWebhookRequest { Url = "https://example.com/webhook", Enabled = false });
         var allowKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest
         {
-            Permissions = [Permission.Create(Policies.CanModifyWebhooks)],
-            PathPolicy = $"ALLOW GET /api/v1/stores/{user.StoreId}/webhooks/**\nDEFAULT DENY"
+            Permissions = [Permission.Create(Policies.Unrestricted)],
+            PathPolicy = "DEFAULT ALLOW"
         });
         var allowClient = user.CreateClientFromAPIKey(allowKey.ApiKey);
-        // The collection has no resource-only alias; deliveries may omit deliveryId on both aliases.
+        // Store collections remain canonical, individual webhooks do not use a store prefix.
         Assert.Contains(await allowClient.GetWebhooks(user.StoreId), item => item.Id == webhook.Id);
         Assert.Equal(webhook.Id, (await allowClient.GetWebhook(webhook.Id)).Id);
         Assert.Empty(await allowClient.GetWebhookDeliveries(webhook.Id));
+        await AssertEx.AssertApiError(401, "unauthenticated",
+            () => allowClient.SendHttpRequest<object>($"api/v1/stores/{user.StoreId}/webhooks/{webhook.Id}"));
+        await AssertEx.AssertApiError(401, "unauthenticated",
+            () => allowClient.SendHttpRequest<object>($"api/v1/stores/{user.StoreId}/webhooks/{webhook.Id}/deliveries"));
+        Assert.NotNull(await allowClient.GetStoreRateConfiguration(user.StoreId));
+        await AssertEx.AssertApiError(401, "unauthenticated",
+            () => allowClient.SendHttpRequest<object>($"api/v1/stores/{user.StoreId}/rates/configuration"));
 
-        foreach (var policy in new[]
-                 {
-                     $"DENY * /api/v1/stores/{user.StoreId}/webhooks/**\n" +
-                     $"DENY * /api/v1/stores/{user.StoreId}/rates/configuration\nDEFAULT ALLOW",
-                     "DENY * /api/v1/webhooks/**\n" +
-                     $"DENY * /api/v1/stores/{user.StoreId}/rates/configuration/primary\nDEFAULT ALLOW"
-                 })
+        var denyKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest
         {
-            var denyKey = await accountClient.CreateAPIKey(new CreateApiKeyRequest
-            {
-                Permissions = [Permission.Create(Policies.Unrestricted)],
-                PathPolicy = policy
-            });
-            var denyClient = user.CreateClientFromAPIKey(denyKey.ApiKey);
-            await AssertEx.AssertApiError(401, "unauthenticated", () => denyClient.GetWebhook(webhook.Id));
-            await AssertEx.AssertApiError(401, "unauthenticated", () => denyClient.GetWebhookDeliveries(webhook.Id));
-            await AssertEx.AssertApiError(401, "unauthenticated",
-                () => denyClient.SendHttpRequest<object>($"api/v1/stores/{user.StoreId}/webhooks/{webhook.Id}"));
-            foreach (var path in new FormattableString[]
-                     {
-                         $"api/v1/stores/{user.StoreId}/rates/configuration",
-                         $"api/v1/stores/{user.StoreId}/rates/configuration/primary"
-                     })
-                await AssertEx.AssertApiError(401, "unauthenticated",
-                    () => denyClient.SendHttpRequest<object>(path));
-        }
+            Permissions = [Permission.Create(Policies.Unrestricted)],
+            PathPolicy = "DENY * /api/v1/webhooks/**\nDENY * /api/v1/stores/*/rates/configuration/primary\nDEFAULT ALLOW"
+        });
+        var denyClient = user.CreateClientFromAPIKey(denyKey.ApiKey);
+        await AssertEx.AssertApiError(401, "unauthenticated", () => denyClient.GetWebhook(webhook.Id));
+        await AssertEx.AssertApiError(401, "unauthenticated", () => denyClient.GetWebhookDeliveries(webhook.Id));
+        await AssertEx.AssertApiError(401, "unauthenticated", () => denyClient.GetStoreRateConfiguration(user.StoreId));
     }
 
     private static async Task AssertRawRequestEnforcement(ServerTester tester, BTCPayServerClient accountClient)

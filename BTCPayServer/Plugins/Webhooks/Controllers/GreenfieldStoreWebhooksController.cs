@@ -6,6 +6,7 @@ using BTCPayServer.Abstractions.Extensions;
 using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Data;
+using BTCPayServer.Security.Greenfield;
 using BTCPayServer.Services.Stores;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors;
@@ -33,7 +34,8 @@ namespace BTCPayServer.Plugins.Webhooks.Controllers
         public StoreRepository StoreRepository { get; }
         public WebhookSender WebhookSender { get; }
 
-        [HttpGet("~/api/v1/stores/{storeId}/webhooks/{webhookId?}")]
+        [HttpGet("~/api/v1/stores/{storeId}/webhooks")]
+        [LegacyRoute("GET", "~/api/v1/stores/{storeId}/webhooks/{webhookId}")]
         [HttpGet("~/api/v1/webhooks/{webhookId}")]
         public async Task<IActionResult> ListWebhooks(string storeId, string webhookId)
         {
@@ -85,7 +87,7 @@ namespace BTCPayServer.Plugins.Webhooks.Controllers
             }
         }
 
-        [HttpPut("~/api/v1/stores/{storeId}/webhooks/{webhookId}")]
+        [LegacyRoute("PUT", "~/api/v1/stores/{storeId}/webhooks/{webhookId}")]
         [HttpPut("~/api/v1/webhooks/{webhookId}")]
         public async Task<IActionResult> UpdateWebhook(string storeId, string webhookId, Client.Models.UpdateStoreWebhookRequest update)
         {
@@ -98,7 +100,7 @@ namespace BTCPayServer.Plugins.Webhooks.Controllers
             await StoreRepository.UpdateWebhook(CurrentStoreId, webhookId, ToModel(update));
             return await ListWebhooks(CurrentStoreId, webhookId);
         }
-        [HttpDelete("~/api/v1/stores/{storeId}/webhooks/{webhookId}")]
+        [LegacyRoute("DELETE", "~/api/v1/stores/{storeId}/webhooks/{webhookId}")]
         [HttpDelete("~/api/v1/webhooks/{webhookId}")]
         public async Task<IActionResult> DeleteWebhook(string storeId, string webhookId)
         {
@@ -139,7 +141,7 @@ namespace BTCPayServer.Plugins.Webhooks.Controllers
         }
 
 
-        [HttpGet("~/api/v1/stores/{storeId}/webhooks/{webhookId}/deliveries/{deliveryId?}")]
+        [LegacyRoute("GET", "~/api/v1/stores/{storeId}/webhooks/{webhookId}/deliveries/{deliveryId?}")]
         [HttpGet("~/api/v1/webhooks/{webhookId}/deliveries/{deliveryId?}")]
         public async Task<IActionResult> ListDeliveries(string storeId, string webhookId, string deliveryId, int? count = null)
         {
@@ -159,7 +161,7 @@ namespace BTCPayServer.Plugins.Webhooks.Controllers
                 return Ok(FromModel(delivery));
             }
         }
-        [HttpPost("~/api/v1/stores/{storeId}/webhooks/{webhookId}/deliveries/{deliveryId}/redeliver")]
+        [LegacyRoute("POST", "~/api/v1/stores/{storeId}/webhooks/{webhookId}/deliveries/{deliveryId}/redeliver")]
         [HttpPost("~/api/v1/webhooks/{webhookId}/deliveries/{deliveryId}/redeliver")]
         public async Task<IActionResult> RedeliverWebhook(string storeId, string webhookId, string deliveryId)
         {
@@ -176,7 +178,7 @@ namespace BTCPayServer.Plugins.Webhooks.Controllers
             return this.CreateAPIError(409, "webhookdelivery-pruned", "This webhook delivery has been pruned, so it can't be redelivered");
         }
 
-        [HttpGet("~/api/v1/stores/{storeId}/webhooks/{webhookId}/deliveries/{deliveryId}/request")]
+        [LegacyRoute("GET", "~/api/v1/stores/{storeId}/webhooks/{webhookId}/deliveries/{deliveryId}/request")]
         [HttpGet("~/api/v1/webhooks/{webhookId}/deliveries/{deliveryId}/request")]
         public async Task<IActionResult> GetDeliveryRequest(string storeId, string webhookId, string deliveryId)
         {

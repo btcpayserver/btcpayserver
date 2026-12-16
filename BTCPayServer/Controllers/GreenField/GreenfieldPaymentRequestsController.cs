@@ -9,6 +9,7 @@ using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
 using BTCPayServer.Data;
 using BTCPayServer.PaymentRequest;
+using BTCPayServer.Security.Greenfield;
 using BTCPayServer.Services.Invoices;
 using BTCPayServer.Services.PaymentRequests;
 using BTCPayServer.Services.Rates;
@@ -59,7 +60,7 @@ namespace BTCPayServer.Controllers.Greenfield
 		}
 
 		[Authorize(Policy = Policies.CanViewPaymentRequests, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
-		[HttpGet("~/api/v1/stores/{storeId}/payment-requests/{paymentRequestId}")]
+		[LegacyRoute("GET", "~/api/v1/stores/{storeId}/payment-requests/{paymentRequestId}")]
 		[HttpGet("~/api/v1/payment-requests/{paymentRequestId}")]
 		public async Task<IActionResult> GetPaymentRequest(string storeId, string paymentRequestId)
 		{
@@ -72,7 +73,7 @@ namespace BTCPayServer.Controllers.Greenfield
 		}
 
 		[Authorize(Policy = Policies.CanViewPaymentRequests, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
-		[HttpPost("~/api/v1/stores/{storeId}/payment-requests/{paymentRequestId}/pay")]
+		[LegacyRoute("POST", "~/api/v1/stores/{storeId}/payment-requests/{paymentRequestId}/pay")]
 		[HttpPost("~/api/v1/payment-requests/{paymentRequestId}/pay")]
 		public async Task<IActionResult> PayPaymentRequest(string storeId, string paymentRequestId, [FromBody] PayPaymentRequestRequest pay, CancellationToken cancellationToken)
 		{
@@ -132,7 +133,7 @@ namespace BTCPayServer.Controllers.Greenfield
 
 		[Authorize(Policy = Policies.CanModifyPaymentRequests,
 			AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
-		[HttpDelete("~/api/v1/stores/{storeId}/payment-requests/{paymentRequestId}")]
+		[LegacyRoute("DELETE", "~/api/v1/stores/{storeId}/payment-requests/{paymentRequestId}")]
 		[HttpDelete("~/api/v1/payment-requests/{paymentRequestId}")]
 		public async Task<IActionResult> ArchivePaymentRequest(string storeId, string paymentRequestId)
 		{
@@ -145,7 +146,7 @@ namespace BTCPayServer.Controllers.Greenfield
 		}
 
 		[HttpPost("~/api/v1/stores/{storeId}/payment-requests")]
-		[HttpPut("~/api/v1/stores/{storeId}/payment-requests/{paymentRequestId}")]
+		[LegacyRoute("PUT", "~/api/v1/stores/{storeId}/payment-requests/{paymentRequestId}")]
 		[HttpPut("~/api/v1/payment-requests/{paymentRequestId}")]
 		[Authorize(Policy = Policies.CanModifyPaymentRequests,
 			AuthenticationSchemes = AuthenticationSchemes.Greenfield)]

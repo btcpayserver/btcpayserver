@@ -13,6 +13,7 @@ using BTCPayServer.HostedServices;
 using BTCPayServer.NTag424;
 using BTCPayServer.Payouts;
 using BTCPayServer.Security;
+using BTCPayServer.Security.Greenfield;
 using BTCPayServer.Services;
 using BTCPayServer.Services.Rates;
 using Microsoft.AspNetCore.Authorization;
@@ -589,7 +590,7 @@ retry:
             return Ok(ToModel(result.PayoutData));
         }
 
-        [HttpDelete("~/api/v1/stores/{storeId}/pull-payments/{pullPaymentId}")]
+        [LegacyRoute("DELETE", "~/api/v1/stores/{storeId}/pull-payments/{pullPaymentId}")]
         [HttpDelete("~/api/v1/pull-payments/{pullPaymentId}")]
         [Authorize(Policy = Policies.CanArchivePullPayments, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         public async Task<IActionResult> ArchivePullPayment(string? storeId, string pullPaymentId)
@@ -621,7 +622,7 @@ retry:
         // BTCPayServerServices), so a key can only reach payouts of a store it is authorized on.
         private string CurrentStoreId => HttpContext.GetStoreData().Id;
 
-        [HttpDelete("~/api/v1/stores/{storeId}/payouts/{payoutId}")]
+        [LegacyRoute("DELETE", "~/api/v1/stores/{storeId}/payouts/{payoutId}")]
         [HttpDelete("~/api/v1/payouts/{payoutId}")]
         [Authorize(Policy = Policies.CanManagePayouts, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         public async Task<IActionResult> CancelPayout(string payoutId)
@@ -630,7 +631,7 @@ retry:
             return MapResult(res.First().Value);
         }
 
-        [HttpPost("~/api/v1/stores/{storeId}/payouts/{payoutId}")]
+        [LegacyRoute("POST", "~/api/v1/stores/{storeId}/payouts/{payoutId}")]
         [HttpPost("~/api/v1/payouts/{payoutId}")]
         [Authorize(Policy = Policies.CanManagePayouts, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         public async Task<IActionResult> ApprovePayout(string payoutId, ApprovePayoutRequest approvePayoutRequest, CancellationToken cancellationToken = default)
@@ -693,7 +694,7 @@ retry:
             }
         }
 
-        [HttpPost("~/api/v1/stores/{storeId}/payouts/{payoutId}/mark-paid")]
+        [LegacyRoute("POST", "~/api/v1/stores/{storeId}/payouts/{payoutId}/mark-paid")]
         [HttpPost("~/api/v1/payouts/{payoutId}/mark-paid")]
         [Authorize(Policy = Policies.CanManagePayouts, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         public async Task<IActionResult> MarkPayoutPaid(string payoutId, CancellationToken cancellationToken = default)
@@ -705,7 +706,7 @@ retry:
             });
         }
 
-        [HttpPost("~/api/v1/stores/{storeId}/payouts/{payoutId}/mark")]
+        [LegacyRoute("POST", "~/api/v1/stores/{storeId}/payouts/{payoutId}/mark")]
         [HttpPost("~/api/v1/payouts/{payoutId}/mark")]
         [Authorize(Policy = Policies.CanManagePayouts, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         public async Task<IActionResult> MarkPayout(string payoutId, Client.Models.MarkPayoutRequest request)
@@ -733,7 +734,7 @@ retry:
             return MapResult(result);
         }
 
-        [HttpGet("~/api/v1/stores/{storeId}/payouts/{payoutId}")]
+        [LegacyRoute("GET", "~/api/v1/stores/{storeId}/payouts/{payoutId}")]
         [HttpGet("~/api/v1/payouts/{payoutId}")]
         [Authorize(Policy = Policies.CanViewPayouts, AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
         public async Task<IActionResult> GetStorePayout(string payoutId)

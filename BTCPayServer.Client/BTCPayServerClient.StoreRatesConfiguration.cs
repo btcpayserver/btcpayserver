@@ -16,12 +16,7 @@ public partial class BTCPayServerClient
     }
 
     private FormattableString GetRateConfigPath(string storeId, bool? fallback)
-    => fallback switch
-    {
-        null => $"api/v1/stores/{storeId}/rates/configuration",
-        true => $"api/v1/stores/{storeId}/rates/configuration/fallback",
-        false => $"api/v1/stores/{storeId}/rates/configuration/primary",
-    };
+    => $"api/v1/stores/{storeId}/rates/configuration/{(fallback is true ? "fallback" : "primary")}";
 
     public virtual async Task<List<RateSource>> GetRateSources(CancellationToken token = default)
     {

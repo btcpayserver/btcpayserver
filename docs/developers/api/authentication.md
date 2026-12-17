@@ -27,6 +27,8 @@ may create one that outlives it.
 To limit which request paths a key can call, turn on **Enable path restrictions**
 when creating it, or set `pathPolicy` through the API. Use Allow/Deny rules to
 choose paths and HTTP methods; see `/docs` for the format. The first matching rule wins.
+Rules match the canonical path even when a client uses a legacy route. For example,
+`/api/v1/stores/{storeId}/invoices/{invoiceId}` is checked as `/api/v1/invoices/{invoiceId}`.
 
 To limit access to specific stores, scope the key's permissions to those stores.
 New keys do not inherit the caller's path policy.

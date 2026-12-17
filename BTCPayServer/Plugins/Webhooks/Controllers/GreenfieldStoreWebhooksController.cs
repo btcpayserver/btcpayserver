@@ -35,8 +35,8 @@ namespace BTCPayServer.Plugins.Webhooks.Controllers
         public WebhookSender WebhookSender { get; }
 
         [HttpGet("~/api/v1/stores/{storeId}/webhooks")]
-        [LegacyRoute("GET", "~/api/v1/stores/{storeId}/webhooks/{webhookId}")]
-        [HttpGet("~/api/v1/webhooks/{webhookId}")]
+        [LegacyRoute("GET", "~/api/v1/stores/{storeId}/webhooks/{webhookId}", CanonicalRouteName = "GetWebhook")]
+        [HttpGet("~/api/v1/webhooks/{webhookId}", Name = "GetWebhook")]
         public async Task<IActionResult> ListWebhooks(string storeId, string webhookId)
         {
             if (webhookId is null)

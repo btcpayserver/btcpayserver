@@ -338,6 +338,10 @@ namespace BTCPayServer.Controllers
             }
 
             var command = vm.Command.Substring(vm.Command.IndexOf('-', StringComparison.InvariantCulture) + 1);
+            if (command == "mark-awaiting-payment" &&
+                !(await _authorizationService.AuthorizeAsync(User, storeId, Policies.CanCreatePullPayments)).Succeeded)
+                return Forbid();
+
             if (handler != null)
             {
                 var result = await handler.DoSpecificAction(command, payoutIds, storeId);

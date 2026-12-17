@@ -1821,7 +1821,8 @@ namespace BTCPayServer.Tests
                       })
                   });
               });
-            await client.MarkPayout(payout.Id, new MarkPayoutRequest()
+            var payoutsClient = await acc.CreateClient(Policies.CanManagePayouts);
+            await payoutsClient.MarkPayout(payout.Id, new MarkPayoutRequest()
             {
                 State = PayoutState.InProgress,
                 PaymentProof = JObject.FromObject(new
@@ -1835,7 +1836,17 @@ namespace BTCPayServer.Tests
             Assert.True(payout.PaymentProof.TryGetValue("proofType", out var savedType));
             Assert.Equal("external-proof", savedType);
 
-            await client.MarkPayout(payout.Id, new MarkPayoutRequest()
+            foreach (var state in new[] { PayoutState.AwaitingApproval, PayoutState.AwaitingPayment })
+            {
+                await AssertHttpError(403, () => payoutsClient.MarkPayout(payout.Id, new() { State = state }));
+            }
+            await AssertAPIError("invalid-state", () => payoutsClient.MarkPayout(payout.Id, new() { State = (PayoutState)99 }));
+            var unchanged = await payoutsClient.GetStorePayout(payout.Id);
+            Assert.Equal(PayoutState.InProgress, unchanged.State);
+            Assert.True(JToken.DeepEquals(payout.PaymentProof, unchanged.PaymentProof));
+
+            var resetClient = await acc.CreateClient(Policies.CanManagePayouts, Policies.CanCreatePullPayments);
+            await resetClient.MarkPayout(payout.Id, new MarkPayoutRequest()
             {
                 State = PayoutState.AwaitingPayment,
                 PaymentProof = JObject.FromObject(new
@@ -1849,6 +1860,9 @@ namespace BTCPayServer.Tests
             Assert.NotNull(payout);
             Assert.Null(payout.PaymentProof);
             Assert.Equal(PayoutState.AwaitingPayment, payout.State);
+
+            await payoutsClient.MarkPayout(payout.Id, new() { State = PayoutState.AwaitingApproval });
+            await payoutsClient.ApprovePayout(payout.Id, new() { Revision = payout.Revision });
 
             await client.MarkPayout(payout.Id, new MarkPayoutRequest()
             {

@@ -713,7 +713,11 @@ namespace BTCPayServer.Controllers.Greenfield
             {
                 Proof = request.PaymentProof,
                 PayoutId = payoutId,
-                State = request.State
+                State = request.State,
+                // The payout may enter InProgress while this request is queued.
+                CanResetInProgress = request.State is PayoutState.AwaitingApproval or PayoutState.AwaitingPayment &&
+                    (await _authorizationService.AuthorizeAsync(User, CurrentStoreId,
+                        new PolicyRequirement(Policies.CanCreatePullPayments))).Succeeded
             });
             return MapResult(result);
         }
@@ -743,6 +747,7 @@ namespace BTCPayServer.Controllers.Greenfield
             {
                 MarkPayoutRequest.PayoutPaidResult.Ok => Ok(),
                 MarkPayoutRequest.PayoutPaidResult.InvalidState => this.CreateAPIError("invalid-state", errorMessage),
+                MarkPayoutRequest.PayoutPaidResult.ResetForbidden => this.CreateAPIPermissionError(Policies.CanCreatePullPayments),
                 MarkPayoutRequest.PayoutPaidResult.NotFound => PayoutNotFound(),
                 _ => throw new NotSupportedException()
             };

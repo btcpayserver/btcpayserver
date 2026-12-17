@@ -872,7 +872,7 @@
             "post": {
                 "summary": "Mark Payout",
                 "operationId": "PullPayments_MarkPayout",
-                "description": "Mark a payout with a state. Completed and cancelled payouts are final and cannot transition to another state; attempts return `400 invalid-state`.",
+                "description": "Resetting an `InProgress` payout to `AwaitingApproval` or `AwaitingPayment` requires `btcpay.store.cancreatepullpayments` and clears the payment proof. Completed and cancelled payouts are final.",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -893,6 +893,9 @@
                 "responses": {
                     "200": {
                         "description": "The payout has been set to the specified state"
+                    },
+                    "403": {
+                        "description": "Insufficient permissions."
                     },
                     "422": {
                         "description": "Unable to validate the request",

@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.5.1
+
+### Breaking changes
+
+* **Reports**: Require permission to access the underlying data in addition to the permission to view reports. Show which permission is missing for each built-in report (#7940) @TChukwuleta @NicolasDorier
+* **Invoice notifications**: Ignore `serverIpn` on Pay Buttons and `notificationURL` on anonymous BitPay API requests. Use a store webhook or authenticate BitPay API requests to receive payment notifications (#7958) @NicolasDorier
+
+### Improvements
+
+* **Sign-in**: Ask users to confirm the account shown after scanning a login QR code. Invalidate unused codes and pending confirmations when the password changes (#7952) @NicolasDorier
+* **Invoices**: Show only the 30 most recent webhook deliveries on the invoice details page (#7954) @NicolasDorier
+* **Webhooks**: Limit Greenfield delivery lists to the 100 most recent deliveries per webhook (#7928) @TChukwuleta
+
+### Fixes
+
+* **Payouts**: Resetting an in-progress payout to `AwaitingApproval` or `AwaitingPayment` now requires both permission to manage payouts and permission to create pull payments (#7964) @NicolasDorier
+* **Lightning**: Restore `certthumbprint` support for server administrators connecting directly to Lightning nodes over HTTPS (#7939) @NicolasDorier
+* **Lightning**: Hide invoice preimages in Greenfield responses until the corresponding Lightning payment settles (#7948) @ostermayer @NicolasDorier
+* **Core Lightning**: Honor the configured routing fee percentage even when the resulting limit is below 5 sats ([BTCPayServer.Lightning#234](https://github.com/btcpayserver/BTCPayServer.Lightning/pull/234)) @NicolasDorier
+* **Lightning**: Handle long invoices with invalid checksums and reject invoices for the wrong network on Signet and Testnet4 ([BTCPayServer.Lightning#231](https://github.com/btcpayserver/BTCPayServer.Lightning/pull/231), [#232](https://github.com/btcpayserver/BTCPayServer.Lightning/pull/232)) @maydalabs
+* **On-chain fees**: Round fractional fees up to the next satoshi for automated payouts and fee bumps. Sending from the wallet requires NBXplorer 2.6.27 or later for the same fix (#7953) @NicolasDorier
+* **Point of Sale**: Let staff who can view the store's invoices ring up consecutive sales without hitting the public invoice rate limit (#7839) @ostermayer
+* **Exchange rates**: Restore Kraken's Nano (`XNO_USD`) rate (#7936) @dhyabi2
+* **Exchange rates**: Fix missing USDT and USDC rates on CoinDCX and Luno, and restore CoinDCX pairs with longer currency codes such as `MATIC_INR` (#7941 #7961) @dhyabi2
+* **Server settings**: Preserve the default store role when saving server policies (#7950) @NicolasDorier
+* **Server administration**: Prevent revoking approval for the last enabled administrator through the dashboard or Greenfield API (#7960) @TChukwuleta
+* **Plugins**: Restore compatibility with plugins that generate sign-in codes using a user ID (#7959) @NicolasDorier
+* **Greenfield**: Rate-limit requests to add store users and resend invitations (#7943) @TChukwuleta
+* **API keys**: Apply path restrictions to legacy Greenfield requests using the canonical paths listed in `/docs`. Write key management rules against `/api/v1/api-keys` and use standard method IDs such as `BTC-CHAIN` and `BTC-LN` in requests with path-restricted keys (#7947 #7963) @NicolasDorier
+* **Boltcards**: Require a reset on the current pull payment before moving a card to another pull payment. Greenfield clients must use `onExisting=Reset` with the card’s `LNURLW` to retrieve reset keys or `onExisting=UpdateVersion` to reprogram a linked card (#7957) @NicolasDorier
+* **Forms**: Limit field names to 256 characters, including parent fieldset names and the underscores separating them @NicolasDorier
+* **Checkout**: Limit Point of Sale cart data and form responses to 262,144 characters per field. Apply the same limit to Crowdfund form responses (#7951) @NicolasDorier
+* **Point of Sale**: Enforce the 30-character payment button label limit in Greenfield and shorten longer labels on the storefront (#7951) @NicolasDorier
+* **Notifications**: Ignore duplicate and unknown notification types when saving preferences (#7951) @NicolasDorier
+
 ## 2.5.0
 
 You can also read the [2.5.0 release announcement](https://blog.btcpayserver.org/btcpay-server-2-5-0/).

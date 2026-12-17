@@ -2,8 +2,10 @@
 @using BTCPayServer.Payouts
 @using BTCPayServer.Views.Stores
 @using BTCPayServer.Client
+@using Microsoft.AspNetCore.Authorization
 @model BTCPayServer.Plugins.Wallets.Views.ViewModels.PayoutsModel
 
+@inject IAuthorizationService AuthorizationService
 @inject PayoutMethodHandlerDictionary PayoutHandlers;
 @{
     var storeId = Context.GetStoreData().Id;
@@ -33,9 +35,10 @@
             stateActions.Add(("cancel", StringLocalizer["Cancel"]));
             stateActions.Add(("mark-paid", StringLocalizer["Mark as already paid"]));
             break;
-		case PayoutState.InProgress:
-			stateActions.Add(("mark-awaiting-payment", StringLocalizer["Mark as awaiting payment"]));
-			break;
+        case PayoutState.InProgress:
+            if ((await AuthorizationService.AuthorizeAsync(User, storeId, Policies.CanCreatePullPayments)).Succeeded)
+                stateActions.Add(("mark-awaiting-payment", StringLocalizer["Mark as awaiting payment"]));
+            break;
     }
 }
 

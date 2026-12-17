@@ -645,13 +645,17 @@ namespace BTCPayServer.HostedServices
                     return;
                 }
 
-                if (payout.State is PayoutState.Completed or PayoutState.Cancelled)
+                if (payout.State is PayoutState.Completed or PayoutState.Cancelled || !Enum.IsDefined(req.Request.State))
                 {
                     req.Completion.SetResult(MarkPayoutRequest.PayoutPaidResult.InvalidState);
                     return;
                 }
                 switch (req.Request.State)
                 {
+                    case PayoutState.AwaitingApproval or PayoutState.AwaitingPayment
+                        when payout.State == PayoutState.InProgress && !req.Request.CanResetInProgress:
+                        req.Completion.SetResult(MarkPayoutRequest.PayoutPaidResult.ResetForbidden);
+                        return;
                     case PayoutState.Completed or PayoutState.InProgress
                         when payout.State is not PayoutState.AwaitingPayment and not PayoutState.Completed and not PayoutState.InProgress:
                     case PayoutState.AwaitingPayment when payout.State is not PayoutState.InProgress:
@@ -1019,7 +1023,8 @@ namespace BTCPayServer.HostedServices
         {
             Ok,
             NotFound,
-            InvalidState
+            InvalidState,
+            ResetForbidden
         }
 
         public string PayoutId { get; set; }
@@ -1039,6 +1044,7 @@ namespace BTCPayServer.HostedServices
         }
         internal bool MatchExpectedProof { get; private set; }
         internal bool RestoreProof { get; set; }
+        internal bool CanResetInProgress { get; init; } = true;
 
         public static string GetErrorMessage(PayoutPaidResult result)
         {
@@ -1050,6 +1056,8 @@ namespace BTCPayServer.HostedServices
                     return "Ok";
                 case PayoutPaidResult.InvalidState:
                     return "The payout is not in a state that can be marked with the specified state";
+                case PayoutPaidResult.ResetForbidden:
+                    return "You do not have permission to reset an in-progress payout";
                 default:
                     throw new NotSupportedException();
             }

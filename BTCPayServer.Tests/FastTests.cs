@@ -28,6 +28,7 @@ using BTCPayServer.Payments;
 using BTCPayServer.Payments.Bitcoin;
 using BTCPayServer.Plugins.Wallets.Views.ViewModels;
 using BTCPayServer.Rating;
+using BTCPayServer.Rating.Providers;
 using BTCPayServer.Security;
 using BTCPayServer.Services;
 using BTCPayServer.Services.Apps;
@@ -2515,6 +2516,28 @@ bc1qfzu57kgu5jthl934f9xrdzzx8mmemx7gn07tf0grnvz504j6kzusu2v0ku
 
             Assert.Equal(new[] { "BTC_INR", "USDT_INR", "USDC_INR", "MATIC_INR", "ETH_USDT", "XRP_BTC" }, pairs);
             Assert.Equal(88.1m, rates.Single(r => r.CurrencyPair == new CurrencyPair("USDT", "INR")).BidAsk.Bid);
+        }
+
+        [Fact]
+        public async Task LunoParsesStablecoinPairs()
+        {
+            var ticker = new JObject
+            {
+                ["tickers"] = new JArray(
+                    new JObject { ["pair"] = "XBTZAR", ["bid"] = "1800000.00", ["ask"] = "1801000.00" },
+                    new JObject { ["pair"] = "USDCZAR", ["bid"] = "17.10", ["ask"] = "17.12" },
+                    new JObject { ["pair"] = "USDTZAR", ["bid"] = "17.05", ["ask"] = "17.08" },
+                    new JObject { ["pair"] = "ETHXBT", ["bid"] = "0.03", ["ask"] = "0.031" })
+            };
+            using var httpClient = new HttpClient(new TestHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(ticker.ToString(), Encoding.UTF8, "application/json")
+            }));
+            var rates = await new LunoRateProvider(httpClient).GetRatesAsync(default);
+            var pairs = rates.Select(r => r.CurrencyPair.ToString()).ToArray();
+
+            Assert.Equal(new[] { "BTC_ZAR", "USDC_ZAR", "USDT_ZAR", "ETH_BTC" }, pairs);
+            Assert.Equal(17.10m, rates.Single(r => r.CurrencyPair == new CurrencyPair("USDC", "ZAR")).BidAsk.Bid);
         }
 
         [Fact]

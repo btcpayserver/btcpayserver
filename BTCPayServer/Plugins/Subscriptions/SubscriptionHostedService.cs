@@ -12,6 +12,7 @@ using BTCPayServer.Data.Subscriptions;
 using BTCPayServer.Events;
 using BTCPayServer.HostedServices;
 using BTCPayServer.Logging;
+using BTCPayServer.Security.Greenfield;
 using BTCPayServer.Services;
 using BTCPayServer.Services.Invoices;
 using BTCPayServer.Services.Rates;
@@ -715,13 +716,14 @@ public class SubscriptionHostedService(
                           )
                           UPDATE subs_plans AS sp
                           SET members_count = COALESCE(stats.subscribers_count,0),
-                            monthly_revenue = COALESCE(stats.monthly_revenue, 0)
+                            monthly_revenue = LEAST(ROUND(COALESCE(stats.monthly_revenue, 0), 8), @maxRevenue)
                           FROM defaults d -- forces one row
                           LEFT JOIN stats ON TRUE
                           WHERE sp.id = @id;
                           """, new
             {
-                id = planId
+                id = planId,
+                maxRevenue = GreenfieldConstants.MaxAmount
             });
     }
 

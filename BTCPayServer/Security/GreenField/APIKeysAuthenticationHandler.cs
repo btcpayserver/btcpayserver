@@ -76,7 +76,7 @@ namespace BTCPayServer.Security.Greenfield
 
         private bool AllowsRequest(APIKeyPathPolicy policy)
         {
-            if (Context.GetEndpoint()?.Metadata.GetMetadata<LegacyRouteAttribute>() is not null || !policy.Allows(Request))
+            if (!policy.Allows(Request))
                 return false;
 
             if (!Request.Path.StartsWithSegments("/api/v1"))

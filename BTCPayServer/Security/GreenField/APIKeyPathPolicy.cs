@@ -88,8 +88,19 @@ public sealed class APIKeyPathPolicy
             var pathStart = rawPath.IndexOf('/', rawPath.IndexOf("://", StringComparison.Ordinal) + 3);
             rawPath = pathStart < 0 ? "/" : rawPath[pathStart..];
         }
-        return (rawPath is null || !HasAmbiguousPath(rawPath)) &&
-               Allows(request.Method, request.Path.Value ?? "/");
+        if (rawPath is not null && HasAmbiguousPath(rawPath))
+            return false;
+
+        var path = request.Path.Value ?? "/";
+        var metadata = request.HttpContext.GetEndpoint()?.Metadata;
+        if (metadata?.GetMetadata<LegacyRouteAttribute>() is not null)
+        {
+            // Check the original path before dropping any legacy segments.
+            if (HasAmbiguousPath(path) || metadata.GetMetadata<CanonicalRoute>()?.GetCanonicalPath(request) is not { } canonical)
+                return false;
+            path = canonical;
+        }
+        return Allows(request.Method, path);
     }
 
     public bool Allows(string method, string path)

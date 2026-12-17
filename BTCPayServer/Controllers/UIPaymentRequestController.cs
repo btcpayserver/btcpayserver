@@ -469,7 +469,7 @@ namespace BTCPayServer.Controllers
                 return BadRequest(StringLocalizer["Payment Request has expired"]);
             }
 
-            var currentInvoice = result.Invoices.GetReusableInvoice(amount);
+            var currentInvoice = result.Invoices.GetReusableInvoice(amount, result.AmountDue);
             if (currentInvoice != null)
             {
                 if (redirectToInvoice)

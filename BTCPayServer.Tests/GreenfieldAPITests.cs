@@ -4329,7 +4329,7 @@ namespace BTCPayServer.Tests
         [Trait("Integration", "Integration")]
         public async Task ApproveUserTests()
         {
-            using var tester = CreateServerTester();
+            using var tester = CreateServerTester(newDb: true);
             await tester.StartAsync();
             var admin = tester.NewAccount();
             await admin.GrantAccessAsync(true);
@@ -4388,6 +4388,25 @@ namespace BTCPayServer.Tests
                 await adminClient.ApproveUser(unapprovedUser.UserId, false, CancellationToken.None);
             });
             Assert.Equal("User is already unapproved", err.APIError.Message);
+
+            var secondAdmin = tester.NewAccount();
+            await secondAdmin.GrantAccessAsync(true);
+            var secondAdminData = await adminClient.GetUserByIdOrEmail(secondAdmin.UserId);
+            Assert.True(secondAdminData.RequiresApproval);
+            Assert.True(secondAdminData.Approved);
+            var secondAdminClient = await secondAdmin.CreateClient(Policies.Unrestricted);
+
+            // lock the original admin, so secondAdmin is the only one who can log in
+            Assert.True(await secondAdminClient.LockUser(admin.UserId, true, CancellationToken.None));
+            err = await AssertAPIError("cannot-unapprove-only-admin", async () =>
+            {
+                await secondAdminClient.ApproveUser(secondAdmin.UserId, false, CancellationToken.None);
+            });
+            Assert.True((await secondAdminClient.GetUserByIdOrEmail(secondAdmin.UserId)).Approved);
+
+            // with another enabled admin, unapproving works again
+            Assert.True(await secondAdminClient.LockUser(admin.UserId, false, CancellationToken.None));
+            Assert.True(await adminClient.ApproveUser(secondAdmin.UserId, false, CancellationToken.None));
 
             // reset policies to not require approval
             await settings.UpdateSetting(new PoliciesSettings { LockSubscription = false, RequiresUserApproval = false });

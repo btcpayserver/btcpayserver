@@ -2742,6 +2742,20 @@ bc1qfzu57kgu5jthl934f9xrdzzx8mmemx7gn07tf0grnvz504j6kzusu2v0ku
             Assert.Equal("1 / (0.00000001 * (1.23, 2.34))", rule2.ToString(true));
             Assert.Equal(1m / 0.0000000123m, rule2.BidAsk.Ask);
             Assert.Equal(1m / 0.0000000234m, rule2.BidAsk.Bid);
+
+            // A zero numerator gives a zero rate, only a zero bid or ask in the divisor is a division by zero
+            builder = new StringBuilder();
+            builder.AppendLine("BTC_USD = 0 / kraken(BTC_USD);");
+            builder.AppendLine("BTC_EUR = 1 / (0, 2);");
+            Assert.True(RateRules.TryParse(builder.ToString(), out rules));
+            rule2 = rules.GetRuleFor(CurrencyPair.Parse("BTC_USD"));
+            rule2.ExchangeRates.SetRate("kraken", CurrencyPair.Parse("BTC_USD"), new BidAsk(6000m, 6100m));
+            Assert.True(rule2.Reevaluate());
+            Assert.Equal(0m, rule2.BidAsk.Bid);
+            Assert.Equal(0m, rule2.BidAsk.Ask);
+            rule2 = rules.GetRuleFor(CurrencyPair.Parse("BTC_EUR"));
+            Assert.False(rule2.Reevaluate());
+            Assert.Contains(RateRulesErrors.DivideByZero, rule2.Errors);
         }
 
         [Theory()]

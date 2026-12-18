@@ -1323,6 +1323,33 @@ namespace BTCPayServer.Tests
         }
 
         [Fact]
+        public void MonthlyRevenueIsNotMixedAcrossCurrencies()
+        {
+            DisplayFormatter displayFormatter = new(GetCurrencyNameTable());
+            string Format(decimal amount, string currency) => displayFormatter.Currency(amount, currency, DisplayFormatter.CurrencyFormat.Symbol);
+            // MonthlyRevenue is stored per plan already converted to a monthly amount
+            PlanData Plan(string currency, decimal monthlyRevenue) => new() { Currency = currency, MonthlyRevenue = monthlyRevenue };
+            List<string> Revenues(PlanData[] offeringPlans, string defaultCurrency) =>
+                BTCPayServer.Plugins.Subscriptions.Controllers.UIOfferingController.FormatMonthlyRevenues(offeringPlans, defaultCurrency, displayFormatter);
+
+            // 3 subscribers at 10 USD/month and 2 subscribers at 120 EUR/year
+            var plans = new[] { Plan("EUR", 2 * 120m / 12m), Plan("USD", 3 * 10m) };
+            Assert.Equal(new[] { Format(30m, "USD"), Format(20m, "EUR") }, Revenues(plans, "USD"));
+            Assert.Equal(new[] { Format(20m, "EUR"), Format(30m, "USD") }, Revenues(plans, "EUR"));
+
+            // Plans in the same currency are added together
+            plans = new[] { Plan("USD", 30m), Plan("usd", 15m), Plan("EUR", 0m) };
+            Assert.Equal(new[] { Format(45m, "USD") }, Revenues(plans, "USD"));
+
+            // Revenue in another currency than the store default is still shown
+            Assert.Equal(new[] { Format(20m, "EUR") }, Revenues(new[] { Plan("EUR", 20m) }, "USD"));
+
+            // Without revenue, show zero in the store default currency
+            Assert.Equal(new[] { Format(0m, "USD") }, Revenues(Array.Empty<PlanData>(), "USD"));
+            Assert.Equal(new[] { Format(0m, "USD") }, Revenues(new[] { Plan("EUR", 0m) }, "USD"));
+        }
+
+        [Fact]
         public async Task CanEnumerateTorServices()
         {
             var tor = new TorServices(CreateNetworkProvider(ChainName.Regtest),

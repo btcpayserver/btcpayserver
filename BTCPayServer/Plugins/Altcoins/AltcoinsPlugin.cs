@@ -37,6 +37,8 @@ namespace BTCPayServer.Plugins.Altcoins
                 if (selectedChains.Contains("LBTC"))
                     InitLiquid(services, liquidNBX);
             }
+            if (ChainName == ChainName.Regtest && selectedChains.Contains("MAZA"))
+                MazaRegistration.Register(services, NBXplorerNetworkProvider);
             if (selectedChains.Contains("LTC"))
                 InitLitecoin(services);
             if (selectedChains.Contains("DOGE"))

@@ -40,7 +40,16 @@
                     };
                 } else {
                     const val = new Decimal(v);
-                    summaryRow[groupIndices.length + ai] = summaryRow[groupIndices.length + ai].plus(val);
+                    const agg = summaryRow[groupIndices.length + ai];
+                    if (typeof (agg) === 'object' && agg.v) {
+                        // A group whose rows had no amount sums to a plain Decimal(0); keep the amount format
+                        summaryRow[groupIndices.length + ai] = {
+                            v: agg.v.plus(val),
+                            d: agg.d
+                        };
+                    } else {
+                        summaryRow[groupIndices.length + ai] = agg.plus(val);
+                    }
                 }
             }
         }

@@ -31,8 +31,6 @@ public class SubscribersReportProvider(ApplicationDbContextFactory dbContextFact
                 new("CreditBalance", "amount"),
                 new("NextBilling", "datetime"),
                 new("Currency", "text"),
-                new("PlanId", "text"),
-                new("Subscribers", "integer"),
             },
             Charts =
             {
@@ -40,9 +38,9 @@ public class SubscribersReportProvider(ApplicationDbContextFactory dbContextFact
                 {
                     Name = "Active subscribers by plan",
                     Filters = { "this.Active === true" },
-                    Groups = { "Currency", "Plan", "PlanId" },
+                    Groups = { "Currency", "Plan" },
                     Totals = { "Currency" },
-                    Aggregates = { "Subscribers" },
+                    Aggregates = { "CreditBalance" },
                     HasGrandTotal = false
                 }
             }
@@ -70,8 +68,6 @@ public class SubscribersReportProvider(ApplicationDbContextFactory dbContextFact
             data.Add(displayFormatter.ToFormattedAmount(sub.GetCredit(), sub.Plan.Currency));
             data.Add(sub.NextPaymentDue);
             data.Add(sub.Plan.Currency);
-            data.Add(sub.PlanId);
-            data.Add(1);
         }
     }
 }

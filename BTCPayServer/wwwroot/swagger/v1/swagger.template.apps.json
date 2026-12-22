@@ -76,7 +76,7 @@
             "put": {
                 "operationId": "Apps_PutPointOfSaleApp",
                 "summary": "Update a Point of Sale app",
-                "description": "Full update. GET the app first, modify the data, then PUT the complete payload. When omitted, the existing app name, archived state, and currency are preserved; all other omitted settings are reset to their defaults.",
+                "description": "Full update. The GET response is not a complete PUT payload: serialize the returned `items` array to a JSON string and send it as `template` to preserve the products. GET the app first, modify the data, then PUT the complete payload. When omitted, the existing app name, archived state, and currency are preserved; all other omitted settings are reset to their defaults.",
                 "requestBody": {
                     "x-name": "request",
                     "content": {
@@ -168,7 +168,7 @@
             "put": {
                 "operationId": "Apps_PutCrowdfundApp",
                 "summary": "Update a Crowdfund app",
-                "description": "Full update. GET the app first, modify the data, then PUT the complete payload.",
+                "description": "Full update. The GET response is not a complete PUT payload: serialize the returned `perks` array to a JSON string and send it as `perksTemplate` to preserve the perks. GET the app first, modify the data, then PUT the complete payload.",
                 "requestBody": {
                     "x-name": "request",
                     "content": {
@@ -389,11 +389,15 @@
                     }
                 ],
                 "requestBody": {
+                    "required": true,
                     "content": {
                         "multipart/form-data": {
                             "schema": {
                                 "type": "object",
                                 "additionalProperties": false,
+                                "required": [
+                                    "file"
+                                ],
                                 "properties": {
                                     "file": {
                                         "type": "string",
@@ -889,7 +893,7 @@
                         "properties": {
                             "template": {
                                 "type": "string",
-                                "description": "JSON of items available in the app"
+                                "description": "JSON array of items available in the app. Each item must have a non-empty, unique `id`; missing or duplicate IDs result in a 422 validation error."
                             }
                         }
                     }
@@ -954,7 +958,7 @@
                             },
                             "description": {
                                 "type": "string",
-                                "description": "App description",
+                                "description": "App description. Must not be empty or whitespace when provided.",
                                 "example": "My crowdfund description",
                                 "nullable": true
                             },
@@ -1045,7 +1049,7 @@
                             "resetEvery": {
                                 "type": "string",
                                 "description": "Contribution goal reset frequency",
-                                "enum": ["Never", "Hour", "Day", "Month", "Year"],
+                                "enum": ["Never", "Hour", "Day", "Month", "Year", null],
                                 "example": "Day",
                                 "nullable": true
                             },
@@ -1071,7 +1075,8 @@
                             },
                             "sounds": {
                                 "type": "array",
-                                "description": "Array of custom sounds which can be used on new contributions. When provided, must be a non-empty array of non-empty strings.",
+                                "minItems": 1,
+                                "description": "Array of custom sounds which can be used on new contributions. When provided, must contain at least one non-empty string.",
                                 "items": {
                                     "type": "string"
                                 },
@@ -1082,7 +1087,8 @@
                             },
                             "animationColors": {
                                 "type": "array",
-                                "description": "Array of custom HEX colors which can be used for background animations on new contributions. When provided, must be a non-empty array of non-empty strings.",
+                                "minItems": 1,
+                                "description": "Array of custom HEX colors which can be used for background animations on new contributions. When provided, must contain at least one non-empty string.",
                                 "items": {
                                     "type": "string"
                                 },
@@ -1121,7 +1127,7 @@
                         "properties": {
                             "perksTemplate": {
                                 "type": "string",
-                                "description": "JSON of perks available in the app"
+                                "description": "JSON array of perks available in the app. Each item must have a non-empty, unique `id`; missing or duplicate IDs result in a 422 validation error."
                             }
                         }
                     }
@@ -1196,6 +1202,7 @@
                     },
                     "description": {
                         "type": "string",
+                        "nullable": true,
                         "example": "Lovely, fresh and tender.",
                         "description": "A description text for the item"
                     },
@@ -1209,6 +1216,7 @@
                     },
                     "image": {
                         "type": "string",
+                        "nullable": true,
                         "example": "http://teashop.com/img/green-tea.jpg",
                         "description": "An image URL for the item"
                     },
@@ -1233,6 +1241,7 @@
                     },
                     "buyButtonText": {
                         "type": "string",
+                        "nullable": true,
                         "example": "Buy me!",
                         "description": "A custom text for the buy button for the item"
                     },

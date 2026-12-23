@@ -111,6 +111,7 @@ function inputChanges(vueApp, event, buttonSize) {
         if (srvModel.orderId) html += addInput("orderId", srvModel.orderId);
         if (srvModel.browserRedirect) html += addInput("redirectUrl", srvModel.browserRedirect);
         if (srvModel.appChoiceKey) html += addInput("choiceKey", srvModel.appChoiceKey);
+        if (app.appType.toLowerCase() === 'crowdfund') html += addInput("redirectToCheckout", true);
     } else {
         if (srvModel.useModal) html += addInput("jsonResponse", true);
         if (srvModel.orderId) html += addInput("orderId", srvModel.orderId);

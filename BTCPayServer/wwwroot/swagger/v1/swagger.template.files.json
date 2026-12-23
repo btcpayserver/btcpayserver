@@ -193,8 +193,8 @@
                     },
                     "uri": {
                         "type": "string",
-                        "description": "The internal URI of the file",
-                        "nullable": false
+                        "description": "The internal URI of the file. Not set for images uploaded through the app item image endpoint.",
+                        "nullable": true
                     },
                     "url": {
                         "type": "string",
@@ -211,7 +211,7 @@
                         "description": "The storage name of the file",
                         "nullable": true
                     },
-                    "created": {
+                    "createdAt": {
                         "type": "number",
                         "nullable": true,
                         "description": "The creation date of the file as a unix timestamp",

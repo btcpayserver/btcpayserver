@@ -134,17 +134,19 @@ namespace BTCPayServer.Data.Payouts.LightningLike
 
         public IPayoutProof ParseProof(PayoutData payout)
         {
-            BitcoinLikePayoutHandler.ParseProofType(payout.Proof, out var raw, out var proofType);
-            if (proofType is null)
+            try
             {
-                return null;
-            }
-            if (proofType == PayoutLightningBlob.PayoutLightningBlobProofType)
-            {
-                return raw.ToObject<PayoutLightningBlob>();
-            }
+                BitcoinLikePayoutHandler.ParseProofType(payout.Proof, out var raw, out var proofType);
+                if (proofType is null)
+                    return null;
 
-            return raw.ToObject<ManualPayoutProof>();
+                if (proofType == PayoutLightningBlob.PayoutLightningBlobProofType)
+                {
+                    return raw.ToObject<PayoutLightningBlob>();
+                }
+                return raw.ToObject<ManualPayoutProof>();
+            }
+            catch (Exception) { return null; }
         }
 
         public void StartBackgroundCheck(Action<Type[]> subscribe)

@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using BTCPayServer.Abstractions.Constants;
@@ -347,6 +348,26 @@ public partial class UIOfferingController(
         }
     }
 
+    /// <summary>
+    /// Sum the monthly revenue of the plans per currency, as plans of an offering can be priced in different currencies.
+    /// The default currency comes first. If there is no revenue, a zero amount in the default currency is returned.
+    /// </summary>
+    public static List<string> FormatMonthlyRevenues(IEnumerable<PlanData> plans, string defaultCurrency, DisplayFormatter displayFormatter)
+    {
+        var revenues = plans
+            .GroupBy(p => p.Currency, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Currency: g.Key, Amount: g.Sum(p => p.MonthlyRevenue)))
+            .Where(r => r.Amount != 0m)
+            .OrderBy(r => string.Equals(r.Currency, defaultCurrency, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(r => r.Currency, StringComparer.Ordinal)
+            .ToList();
+        if (revenues.Count == 0)
+            revenues.Add((defaultCurrency, 0m));
+        return revenues
+            .Select(r => displayFormatter.Currency(r.Amount, r.Currency, DisplayFormatter.CurrencyFormat.Symbol))
+            .ToList();
+    }
+
     private static string PhaseChangedTrigger => $"WH-{WebhookSubscriptionEvent.SubscriberPhaseChanged}";
 
     [HttpGet("stores/{storeId}/offerings/{offeringId}/{section}")]
@@ -374,8 +395,7 @@ public partial class UIOfferingController(
         var vm = new SubscriptionsViewModel(offering) { Section = section };
         vm.TotalPlans = plans.Count;
         vm.TotalSubscribers = plans.Select(p => p.MemberCount).Sum();
-        var total = plans.Where(p => p.Currency == vm.Currency).Select(p => p.MonthlyRevenue).Sum();
-        vm.TotalMonthlyRevenue = displayFormatter.Currency(total, vm.Currency, DisplayFormatter.CurrencyFormat.Symbol);
+        vm.MonthlyRevenues = FormatMonthlyRevenues(plans, vm.Currency, displayFormatter);
 
         vm.SelectablePlans = plans
             .Where(p => p.Status == PlanData.PlanStatus.Active)

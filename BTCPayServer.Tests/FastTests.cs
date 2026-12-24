@@ -155,6 +155,24 @@ namespace BTCPayServer.Tests
         }
 
         [Fact]
+        public async Task BTCPayServerClientSendsAddressPreviewRange()
+        {
+            var queries = new List<string>();
+            using var httpClient = new HttpClient(new TestHttpMessageHandler(request =>
+            {
+                queries.Add(request.RequestUri!.Query);
+                return TestHttpMessageHandler.JsonResponse("{}");
+            }));
+            var client = new BTCPayServerClient(new Uri("https://example.com/"), httpClient);
+
+            await client.PreviewStoreOnChainPaymentMethodAddresses("store", "BTC-CHAIN", 20, 50);
+            await client.PreviewProposedStoreOnChainPaymentMethodAddresses("store", "BTC-CHAIN", "xpub", 20, 50);
+
+            // The server's count is the exclusive end index of the range
+            Assert.Equal(new[] { "?offset=20&count=70", "?offset=20&count=70" }, queries);
+        }
+
+        [Fact]
         public void BTCPayServerClientEscapesPathIdentifiers()
         {
             var client = new RequestInspectingClient(new Uri("https://example.com/root/"));

@@ -54,6 +54,7 @@ using NBXplorer.DerivationStrategy;
 using NBXplorer.Models;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using Xunit;
 
 namespace BTCPayServer.Tests
@@ -547,6 +548,30 @@ namespace BTCPayServer.Tests
                 CheckHtmlNodesForReferrer(file, html, "form", "action");
             }
         }
+
+        [Fact]
+        public void CheckDocumentedPropertiesExistInGreenfieldModels()
+        {
+            var swagger = Path.Combine(TestUtils.TryGetSolutionDirectoryInfo().FullName, "BTCPayServer", "wwwroot", "swagger", "v1");
+            var resolver = new CamelCasePropertyNamesContractResolver();
+
+            void AssertProperties<T>(string file, string schemaPath)
+            {
+                var documented = BTCPayServer.JsonParser.ParseObject(File.ReadAllText(Path.Combine(swagger, file)))
+                    .SelectToken(schemaPath + ".properties", true)!.Children<JProperty>().Select(p => p.Name);
+                var model = ((JsonObjectContract)resolver.ResolveContract(typeof(T))).Properties.Select(p => p.PropertyName);
+                Assert.Empty(documented.Except(model));
+            }
+
+            const string payouts = "swagger.template.payout-processors.json";
+            AssertProperties<OnChainAutomatedPayoutSettings>(payouts, "components.schemas.UpdateOnChainAutomatedTransferSettings");
+            AssertProperties<OnChainAutomatedPayoutSettings>(payouts, "components.schemas.OnChainAutomatedTransferSettings");
+            AssertProperties<LightningAutomatedPayoutSettings>(payouts, "components.schemas.UpdateLightningAutomatedTransferSettings");
+            AssertProperties<LightningAutomatedPayoutSettings>(payouts, "components.schemas.LightningAutomatedTransferSettings");
+            AssertProperties<UpdatePaymentMethodRequest>("swagger.template.stores-wallet.on-chain.json",
+                "paths['/api/v1/stores/{storeId}/payment-methods/{paymentMethodId}/wallet/preview'].post.requestBody.content['application/json'].schema");
+        }
+
         private String GetAttributeValue(String nodeHtml, string attribute)
         {
             Regex regex = new Regex("\\s" + attribute + "=\"(.*?)\"");

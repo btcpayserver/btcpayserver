@@ -15,7 +15,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/PointOfSaleAppRequest"
+                                "allOf": [
+                                    {
+                                        "$ref": "#/components/schemas/PointOfSaleAppRequest"
+                                    },
+                                    {
+                                        "type": "object",
+                                        "required": [
+                                            "appName"
+                                        ]
+                                    }
+                                ]
                             }
                         }
                     },
@@ -66,7 +76,7 @@
             "put": {
                 "operationId": "Apps_PutPointOfSaleApp",
                 "summary": "Update a Point of Sale app",
-                "description": "Use this endpoint for updating the properties of a POS app",
+                "description": "Full update. The GET response is not a complete PUT payload: serialize the returned `items` array to a JSON string and send it as `template` to preserve the products. GET the app first, modify the data, then PUT the complete payload. When omitted, the existing app name, archived state, and currency are preserved; all other omitted settings are reset to their defaults.",
                 "requestBody": {
                     "x-name": "request",
                     "content": {
@@ -89,6 +99,9 @@
                                 }
                             }
                         }
+                    },
+                    "404": {
+                        "description": "Point of Sale app with specified ID was not found"
                     },
                     "422": {
                         "description": "Unable to validate the request",
@@ -155,7 +168,7 @@
             "put": {
                 "operationId": "Apps_PutCrowdfundApp",
                 "summary": "Update a Crowdfund app",
-                "description": "Full update. GET the app first, modify the data, then PUT the complete payload.",
+                "description": "Full update. The GET response is not a complete PUT payload: serialize the returned `perks` array to a JSON string and send it as `perksTemplate` to preserve the perks. GET the app first, modify the data, then PUT the complete payload.",
                 "requestBody": {
                     "x-name": "request",
                     "content": {
@@ -376,11 +389,15 @@
                     }
                 ],
                 "requestBody": {
+                    "required": true,
                     "content": {
                         "multipart/form-data": {
                             "schema": {
                                 "type": "object",
                                 "additionalProperties": false,
+                                "required": [
+                                    "file"
+                                ],
                                 "properties": {
                                     "file": {
                                         "type": "string",
@@ -405,7 +422,17 @@
                         }
                     },
                     "404": {
-                        "description": "The app could not be found"
+                        "description": "The app could not be found or the image upload failed. Well-known error code is: `file-upload-failed`"
+                    },
+                    "422": {
+                        "description": "Unable to validate the request, e.g. when the file is missing, not an image, or exceeds the 500,000-byte size limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationProblemDetails"
+                                }
+                            }
+                        }
                     }
                 },
                 "security": [
@@ -474,10 +501,11 @@
                         "name": "numberOfDays",
                         "in": "query",
                         "required": false,
-                        "description": "How many of the last days",
+                        "description": "How many of the last days (1-366)",
                         "schema": {
-                            "nullable": true,
-                            "type": "number",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 366,
                             "default": 7
                         }
                     }
@@ -495,6 +523,16 @@
                     },
                     "404": {
                         "description": "App with specified ID was not found"
+                    },
+                    "422": {
+                        "description": "Unable to validate the request, e.g. when numberOfDays is outside the 1-366 range",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationProblemDetails"
+                                }
+                            }
+                        }
                     }
                 },
                 "security": [
@@ -525,9 +563,8 @@
                         "required": false,
                         "description": "How many of the items",
                         "schema": {
-                            "nullable": true,
-                            "type": "number",
-                            "default": 5
+                            "type": "integer",
+                            "default": 10
                         }
                     },
                     {
@@ -536,8 +573,7 @@
                         "required": false,
                         "description": "Offset for paging",
                         "schema": {
-                            "nullable": true,
-                            "type": "number",
+                            "type": "integer",
                             "default": 0
                         }
                     }
@@ -671,7 +707,9 @@
                     },
                     "appName": {
                         "type": "string",
-                        "description": "Name given to the app when it was created",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "description": "Name given to the app when it was created. Required when creating an app.",
                         "example": "my test app"
                     },
                     "storeId": {
@@ -762,14 +800,14 @@
                                 "type": "boolean",
                                 "description": "Display the search bar",
                                 "example": false,
-                                "default": true,
+                                "default": false,
                                 "nullable": true
                             },
                             "showCategories": {
                                 "type": "boolean",
                                 "description": "Display the list of categories",
                                 "example": false,
-                                "default": true,
+                                "default": false,
                                 "nullable": true
                             },
                             "enableTips": {
@@ -809,13 +847,8 @@
                                 "type": "array",
                                 "description": "Array of predefined tip percentage amounts",
                                 "items": {
-                                    "type": "number"
+                                    "type": "integer"
                                 },
-                                "default": [
-                                    15,
-                                    18,
-                                    20
-                                ],
                                 "nullable": true
                             },
                             "notificationUrl": {
@@ -860,7 +893,7 @@
                         "properties": {
                             "template": {
                                 "type": "string",
-                                "description": "JSON of item available in the app"
+                                "description": "JSON array of items available in the app. Each item must have a non-empty, unique `id`; missing or duplicate IDs result in a 422 validation error."
                             }
                         }
                     }
@@ -890,7 +923,6 @@
                                         "priceType": "Fixed",
                                         "buyButtonText": null,
                                         "inventory": 5,
-                                        "paymentMethods": null,
                                         "disabled": false
                                     },
                                     {
@@ -902,7 +934,6 @@
                                         "priceType": "Fixed",
                                         "buyButtonText": "Test Buy Button Text",
                                         "inventory": null,
-                                        "paymentMethods": null,
                                         "disabled": false
                                     }
                                 ]
@@ -921,13 +952,13 @@
                         "properties": {
                             "title": {
                                 "type": "string",
-                                "description": "Display title of the app",
+                                "description": "Display title of the app. Falls back to appName when omitted.",
                                 "example": "My crowdfund app",
                                 "nullable": true
                             },
                             "description": {
                                 "type": "string",
-                                "description": "App description",
+                                "description": "App description. Must not be empty or whitespace when provided.",
                                 "example": "My crowdfund description",
                                 "nullable": true
                             },
@@ -935,17 +966,19 @@
                                 "type": "boolean",
                                 "description": "Whether the app is enabled to be viewed by everyone",
                                 "example": true,
+                                "default": true,
                                 "nullable": true
                             },
                             "enforceTargetAmount": {
                                 "type": "boolean",
                                 "description": "Whether contributions over the set target amount are allowed",
                                 "example": false,
+                                "default": false,
                                 "nullable": true
                             },
                             "startDate": {
                                 "type": "number",
-                                "description": "UNIX timestamp for crowdfund start time (https://www.unixtimestamp.com/)",
+                                "description": "UNIX timestamp for crowdfund start time (https://www.unixtimestamp.com/). Required when resetEvery is not Never.",
                                 "allOf": [
                                     {
                                         "$ref": "#/components/schemas/UnixTimestamp"
@@ -956,7 +989,7 @@
                             },
                             "endDate": {
                                 "type": "number",
-                                "description": "UNIX timestamp for crowdfund end time (https://www.unixtimestamp.com/)",
+                                "description": "UNIX timestamp for crowdfund end time (https://www.unixtimestamp.com/). Must not be before startDate.",
                                 "allOf": [
                                     {
                                         "$ref": "#/components/schemas/UnixTimestamp"
@@ -996,20 +1029,21 @@
                             },
                             "soundsEnabled": {
                                 "type": "boolean",
-                                "description": "Whether sounds on new contributions are enabled",
+                                "description": "Whether sounds on new contributions are enabled. Defaults to true when custom sounds are provided.",
                                 "example": false,
                                 "nullable": true
                             },
                             "animationsEnabled": {
                                 "type": "boolean",
-                                "description": "Whether background animations on new contributions are enabled",
+                                "description": "Whether background animations on new contributions are enabled. Defaults to true when custom animation colors are provided.",
                                 "example": true,
                                 "nullable": true
                             },
                             "resetEveryAmount": {
-                                "type": "number",
-                                "description": "Contribution goal reset frequency amount",
+                                "type": "integer",
+                                "description": "Contribution goal reset frequency amount. Must be greater than 0 when resetEvery is not Never. Defaults to 1 when omitted.",
                                 "example": 1,
+                                "default": 1,
                                 "nullable": true
                             },
                             "resetEvery": {
@@ -1023,23 +1057,26 @@
                                 "type": "boolean",
                                 "description": "Whether perk values are displayed",
                                 "example": false,
+                                "default": false,
                                 "nullable": true
                             },
                             "displayPerksRanking": {
                                 "type": "boolean",
                                 "description": "Whether perk ranking is displayed",
                                 "example": false,
+                                "default": false,
                                 "nullable": true
                             },
                             "sortPerksByPopularity": {
                                 "type": "boolean",
                                 "description": "Whether perks are sorted by popularity",
-                                "default": true,
+                                "default": false,
                                 "nullable": true
                             },
                             "sounds": {
                                 "type": "array",
-                                "description": "Array of custom sounds which can be used on new contributions",
+                                "minItems": 1,
+                                "description": "Array of custom sounds which can be used on new contributions. When provided, must contain at least one non-empty string.",
                                 "items": {
                                     "type": "string"
                                 },
@@ -1050,7 +1087,8 @@
                             },
                             "animationColors": {
                                 "type": "array",
-                                "description": "Array of custom HEX colors which can be used for background animations on new contributions",
+                                "minItems": 1,
+                                "description": "Array of custom HEX colors which can be used for background animations on new contributions. When provided, must contain at least one non-empty string.",
                                 "items": {
                                     "type": "string"
                                 },
@@ -1083,10 +1121,13 @@
                     },
                     {
                         "type": "object",
+                        "required": [
+                            "appName"
+                        ],
                         "properties": {
                             "perksTemplate": {
                                 "type": "string",
-                                "description": "JSON of perks available in the app"
+                                "description": "JSON array of perks available in the app. Each item must have a non-empty, unique `id`; missing or duplicate IDs result in a 422 validation error."
                             }
                         }
                     }
@@ -1101,52 +1142,43 @@
                         "type": "object",
                         "properties": {
                             "perks": {
-                                "type": "object",
-                                "description": "JSON of perks available in the app",
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/AppItem"
+                                },
+                                "description": "Perks available in the app",
                                 "example": [
                                     {
-                                        "description": null,
                                         "id": "test perk",
-                                        "image": null,
-                                        "price": {
-                                            "type": 2,
-                                            "formatted": "$100.00",
-                                            "value": 100.0
-                                        },
                                         "title": "test perk",
+                                        "description": null,
+                                        "image": null,
+                                        "priceType": "Fixed",
+                                        "price": "100.0",
                                         "buyButtonText": null,
                                         "inventory": null,
-                                        "paymentMethods": null,
                                         "disabled": false
                                     },
                                     {
-                                        "description": "this is an amazing perk",
                                         "id": "test test",
-                                        "image": "https://mainnet.demo.btcpayserver.org/img/errorpages/404_nicolas.jpg",
-                                        "price": {
-                                            "type": 1,
-                                            "formatted": "$69.42",
-                                            "value": 69.42
-                                        },
                                         "title": "test test",
+                                        "description": "this is an amazing perk",
+                                        "image": "https://mainnet.demo.btcpayserver.org/img/errorpages/404_nicolas.jpg",
+                                        "priceType": "Topup",
+                                        "price": "69.42",
                                         "buyButtonText": null,
                                         "inventory": 5,
-                                        "paymentMethods": null,
                                         "disabled": false
                                     },
                                     {
-                                        "description": null,
                                         "id": "f$t45hj764325",
-                                        "image": null,
-                                        "price": {
-                                            "type": 0,
-                                            "formatted": null,
-                                            "value": null
-                                        },
                                         "title": "amazing perk",
+                                        "description": null,
+                                        "image": null,
+                                        "priceType": "Fixed",
+                                        "price": null,
                                         "buyButtonText": "button text",
                                         "inventory": null,
-                                        "paymentMethods": null,
                                         "disabled": true
                                     }
                                 ]
@@ -1170,11 +1202,21 @@
                     },
                     "description": {
                         "type": "string",
+                        "nullable": true,
                         "example": "Lovely, fresh and tender.",
                         "description": "A description text for the item"
                     },
+                    "categories": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Categories the item belongs to",
+                        "nullable": true
+                    },
                     "image": {
                         "type": "string",
+                        "nullable": true,
                         "example": "http://teashop.com/img/green-tea.jpg",
                         "description": "An image URL for the item"
                     },
@@ -1199,6 +1241,7 @@
                     },
                     "buyButtonText": {
                         "type": "string",
+                        "nullable": true,
                         "example": "Buy me!",
                         "description": "A custom text for the buy button for the item"
                     },
@@ -1207,6 +1250,13 @@
                         "nullable": true,
                         "example": 21,
                         "description": "The remaining stock the item"
+                    },
+                    "taxRate": {
+                        "type": "string",
+                        "format": "decimal",
+                        "nullable": true,
+                        "example": "10.0",
+                        "description": "The tax rate applied to the item"
                     },
                     "disabled": {
                         "type": "boolean",

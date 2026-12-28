@@ -204,13 +204,17 @@ public class LightningTests(ITestOutputHelper testOutputHelper) : UnitTestBase(t
         Assert.NotNull(payResponse.TotalAmount);
         Assert.NotNull(payResponse.PaymentHash);
 
-        // check the get invoice response
-        var merchInvoice = await merchantClient.GetLightningInvoice(merchant.StoreId, "BTC", merchantInvoice.Id);
-        Assert.NotNull(merchInvoice);
-        Assert.NotNull(merchInvoice.Preimage);
-        Assert.NotNull(merchInvoice.PaymentHash);
-        Assert.Equal(payResponse.Preimage, merchInvoice.Preimage);
-        Assert.Equal(payResponse.PaymentHash, merchInvoice.PaymentHash);
+        // LND can finish collecting the receiving HTLCs after the payer reports success.
+        await TestUtils.EventuallyAsync(async () =>
+        {
+            var merchInvoice = await merchantClient.GetLightningInvoice(merchant.StoreId, "BTC", merchantInvoice.Id);
+            Assert.NotNull(merchInvoice);
+            Assert.Equal(LightningInvoiceStatus.Paid, merchInvoice.Status);
+            Assert.NotNull(merchInvoice.Preimage);
+            Assert.NotNull(merchInvoice.PaymentHash);
+            Assert.Equal(payResponse.Preimage, merchInvoice.Preimage);
+            Assert.Equal(payResponse.PaymentHash, merchInvoice.PaymentHash);
+        });
 
         await Assert.ThrowsAsync<GreenfieldValidationException>(async () => await client.PayLightningInvoice(user.StoreId, "BTC",
             new PayLightningInvoiceRequest()

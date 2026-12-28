@@ -315,6 +315,7 @@ public class SubscriptionHostedService(
                     (m.PlanId, m.Plan) = (m.NewPlanId, m.NewPlan);
                     (m.NewPlanId, m.NewPlan) = (null, null);
                     m.PaidAmount = null;
+                    m.GracePeriodEnd = null;
                     newPhase = m.GetExpectedPhase(now);
                     subCtx.AddEvent(new SubscriptionEvent.PlanStarted(m, prevPlan)
                     {

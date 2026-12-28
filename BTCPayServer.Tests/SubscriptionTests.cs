@@ -367,6 +367,13 @@ public class SubscriptionTests(ITestOutputHelper testOutputHelper) : UnitTestBas
         // Moving phases already redirects to the portal; don't race it with a reload.
         await portal.AssertPlan("Pro Plan");
         await portal.AssertNoScheduledChange();
+
+        // The Pro Plan wasn't paid for, so the subscriber must not keep the Enterprise grace period on it.
+        subscriber = await client.GetSubscriber(s.StoreId, offeringId, "enterprise@example.com");
+        Assert.Equal("Pro Plan", subscriber.Plan.Name);
+        Assert.Equal(SubscriptionPhase.Expired, subscriber.Phase);
+        Assert.False(subscriber.IsActive);
+        Assert.Null(subscriber.GracePeriodEnd);
     }
 
     [Fact]

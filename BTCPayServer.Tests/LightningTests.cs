@@ -279,9 +279,12 @@ public class LightningTests(ITestOutputHelper testOutputHelper) : UnitTestBase(t
         //    Assert.Equal(localBalance, histogram.Series.Last());
         //});
 
-        // As admin, can use the internal node through our store.
+        // As admin, a key with only the store permission can't use the internal node.
         await user.MakeAdmin();
         await user.RegisterInternalLightningNodeAsync("BTC");
+        await AssertEx.AssertPermissionError("btcpay.server.canuseinternallightningnode", () => client.GetLightningNodeInfo(user.StoreId, "BTC"));
+        // A key that also has the internal node permission can.
+        client = await user.CreateClient($"{Policies.CanUseLightningNodeInStore}:{user.StoreId}", Policies.CanUseInternalLightningNode);
         await client.GetLightningNodeInfo(user.StoreId, "BTC");
         // But if not admin anymore, nope
         await user.MakeAdmin(false);

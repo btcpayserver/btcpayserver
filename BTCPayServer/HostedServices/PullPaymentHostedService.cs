@@ -652,7 +652,7 @@ namespace BTCPayServer.HostedServices
                 }
                 switch (req.Request.State)
                 {
-                    case PayoutState.AwaitingApproval or PayoutState.AwaitingPayment
+                    case PayoutState.AwaitingApproval or PayoutState.AwaitingPayment or PayoutState.InProgress
                         when payout.State == PayoutState.InProgress && !req.Request.CanResetInProgress:
                         req.Completion.SetResult(MarkPayoutRequest.PayoutPaidResult.ResetForbidden);
                         return;

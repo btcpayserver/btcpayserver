@@ -715,7 +715,7 @@ namespace BTCPayServer.Controllers.Greenfield
                 PayoutId = payoutId,
                 State = request.State,
                 // The payout may enter InProgress while this request is queued.
-                CanResetInProgress = request.State is PayoutState.AwaitingApproval or PayoutState.AwaitingPayment &&
+                CanResetInProgress = request.State is PayoutState.AwaitingApproval or PayoutState.AwaitingPayment or PayoutState.InProgress &&
                     (await _authorizationService.AuthorizeAsync(User, CurrentStoreId,
                         new PolicyRequirement(Policies.CanCreatePullPayments))).Succeeded
             });

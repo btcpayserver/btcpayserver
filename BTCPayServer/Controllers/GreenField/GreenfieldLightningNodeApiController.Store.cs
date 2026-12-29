@@ -143,7 +143,7 @@ namespace BTCPayServer.Controllers.Greenfield
             return base.GetPayments(cryptoCode, includePending, offsetIndex, cancellationToken);
         }
 
-        protected override Task<ILightningClient> GetLightningClient(string cryptoCode,
+        protected override async Task<ILightningClient> GetLightningClient(string cryptoCode,
             bool doingAdminThings)
         {
             if (!_handlers.TryGetValue(PaymentTypes.LN.GetPaymentMethodId(cryptoCode), out var o) ||
@@ -159,8 +159,8 @@ namespace BTCPayServer.Controllers.Greenfield
                 throw ErrorLightningNodeNotConfiguredForStore();
             if (existing.GetExternalLightningUrl() is {} connectionString)
             {
-                return Task.FromResult(_lightningClientFactory.Create(connectionString, network,
-                    existing.IsUnsafeConnectionAllowed()));
+                return _lightningClientFactory.Create(connectionString, network,
+                    existing.IsUnsafeConnectionAllowed());
             }
             else if (existing.IsInternalNode &&
             _lightningNetworkOptions.Value.InternalLightningByCryptoCode.TryGetValue(network.CryptoCode,
@@ -171,11 +171,11 @@ namespace BTCPayServer.Controllers.Greenfield
                 // unless an admin explicitly enables AllowLightningInternalNodeForAll.
                 // These reads are node-wide, not isolated by store, including invoices/payments from other stores
                 // sharing the node. Only operations marked doingAdminThings require the caller to remain an admin.
-                if (!User.IsInRole(Roles.ServerAdmin) && doingAdminThings)
+                if (doingAdminThings && !await CanUseInternalLightning(true))
                 {
                     throw ErrorShouldBeAdminForInternalNode();
                 }
-                return Task.FromResult(_lightningClientFactory.Create(internalLightningNode, network, true));
+                return _lightningClientFactory.Create(internalLightningNode, network, true);
             }
             throw ErrorLightningNodeNotConfiguredForStore();
         }

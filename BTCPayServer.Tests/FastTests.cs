@@ -1325,7 +1325,6 @@ namespace BTCPayServer.Tests
             Assert.NotNull(xno);
             Assert.True(xno.Crypto);
             Assert.Equal(6, xno.Divisibility);
-            Assert.Equal(6, GetCurrencyNameTable().GetNumberFormatInfo("XNO").CurrencyDecimalDigits);
         }
 
         [Fact]

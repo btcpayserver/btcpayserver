@@ -16,7 +16,7 @@ public partial class BTCPayServerClient
             CancellationToken token = default)
     {
         return await SendHttpRequest<UpdatePaymentMethodRequest, OnChainPaymentMethodPreviewResultData>($"api/v1/stores/{storeId}/payment-methods/{paymentMethodId}/wallet/preview",
-            new Dictionary<string, object> { { "offset", offset }, { "amount", amount } },
+            new Dictionary<string, object> { { "offset", offset }, { "count", offset + amount } },
             new UpdatePaymentMethodRequest { Config = JValue.CreateString(derivationScheme) },
             HttpMethod.Post, token);
     }
@@ -26,7 +26,7 @@ public partial class BTCPayServerClient
         CancellationToken token = default)
     {
         return await SendHttpRequest<OnChainPaymentMethodPreviewResultData>($"api/v1/stores/{storeId}/payment-methods/{paymentMethodId}/wallet/preview",
-            new Dictionary<string, object> { { "offset", offset }, { "amount", amount } }, HttpMethod.Get, token);
+            new Dictionary<string, object> { { "offset", offset }, { "count", offset + amount } }, HttpMethod.Get, token);
     }
 
     public virtual async Task<GenerateOnChainWalletResponse> GenerateOnChainWallet(string storeId,

@@ -3377,6 +3377,8 @@ namespace BTCPayServer.Tests
             Assert.Equal(method.ToJson(), method3.ToJson());
 
             Assert.Equal(firstAddress, (await walletViewerClient.PreviewStoreOnChainPaymentMethodAddresses(store.Id, "BTC")).Addresses.First().Address);
+            var page = await walletViewerClient.PreviewStoreOnChainPaymentMethodAddresses(store.Id, "BTC", offset: 20, amount: 15);
+            Assert.Equal(15, page.Addresses.Count);
             await AssertHttpError(403, async () =>
             {
                 await viewOnlyClient.RemoveStorePaymentMethod(store.Id, "BTC-CHAIN");

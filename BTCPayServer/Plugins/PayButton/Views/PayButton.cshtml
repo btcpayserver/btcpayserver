@@ -155,7 +155,7 @@
             },
             methods: {
                 inputChanges(event, buttonSize) {
-                    inputChanges(payButtonCtrl, event, buttonSize, );
+                    this.$nextTick(() => inputChanges(payButtonCtrl, event, buttonSize));
                 }
             },
             watch: {

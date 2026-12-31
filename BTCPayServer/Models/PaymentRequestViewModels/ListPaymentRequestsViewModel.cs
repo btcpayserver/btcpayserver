@@ -184,7 +184,7 @@ namespace BTCPayServer.Models.PaymentRequestViewModels
                 return this
                     .Where(i => amount is null || amount.Value == i.Amount)
                     .Where(i => stateAllowedToDisplay.Contains(i.State))
-                    .FirstOrDefault(i => i.Amount - (i.Payments?.Sum(p => p.Paid) ?? 0m) <= amountDue);
+                    .FirstOrDefault(i => i.NetDue <= amountDue);
             }
         }
 #nullable restore
@@ -205,6 +205,7 @@ namespace BTCPayServer.Models.PaymentRequestViewModels
             public string Id { get; set; }
             public DateTime ExpiryDate { get; set; }
             public decimal Amount { get; set; }
+            public decimal NetDue { get; set; }
             public string AmountFormatted { get; set; }
             public InvoiceState State { get; set; }
             public string StateFormatted { get; set; }

@@ -132,6 +132,7 @@ namespace BTCPayServer.PaymentRequest
                         {
                             Id = entity.Id,
                             Amount = entity.Price,
+                            NetDue = entity.NetDue,
                             AmountFormatted = _displayFormatter.Currency(entity.Price, pr.Currency, DisplayFormatter.CurrencyFormat.Symbol),
                             Currency = entity.Currency,
                             ExpiryDate = entity.ExpirationTime.DateTime,

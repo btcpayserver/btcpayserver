@@ -212,7 +212,7 @@
         {
             <button class="btn btn-secondary text-nowrap" title="@StringLocalizer["You can only refund an invoice that has been settled. Please wait for the transaction to confirm on the blockchain before attempting to refund it."]" disabled text-translate="true">Issue refund</button>
         }
-        <form asp-action="ToggleArchive" asp-route-invoiceId="@Model.Id" method="post">
+        <form asp-action="ToggleArchive" asp-route-invoiceId="@Model.Id" method="post" permission="@Policies.CanModifyInvoices">
             <button type="submit" class="btn btn-secondary" id="btn-archive-toggle">
                 @if (Model.Archived)
                 {
@@ -317,7 +317,7 @@
                             {
                                 <span class="invoice-comment__value text-secondary" text-translate="true">No comment</span>
                             }
-                            <span class="dropdown">
+                            <span class="dropdown" permission="@Policies.CanModifyInvoices">
                                 <button class="invoice-comment__toggle btn btn-link p-0 @(!string.IsNullOrEmpty(Model.Comment) ? "text-primary" : "text-secondary")" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-haspopup="true" aria-expanded="false" title="@(!string.IsNullOrEmpty(Model.Comment) ? StringLocalizer["Modify the comment"] : StringLocalizer["Add a comment"])">
                                     <vc:icon symbol="actions-comment" />
                                 </button>

@@ -178,7 +178,7 @@
             <table id="invoices" class="table table-hover mass-action">
                 <thead class="mass-action-head">
                     <tr>
-                        <th class="mass-action-select-col only-for-js">
+                        <th class="mass-action-select-col only-for-js" permission="@Policies.CanModifyInvoices">
                             <input type="checkbox" class="form-check-input mass-action-select-all" form="mass-action-form" />
                         </th>
                         <vc:date-column></vc:date-column>
@@ -189,7 +189,7 @@
                         <th></th>
                     </tr>
                 </thead>
-                <thead class="mass-action-actions">
+                <thead class="mass-action-actions" permission="@Policies.CanModifyInvoices">
                     <tr>
                         <th class="mass-action-select-col only-for-js">
                             <input type="checkbox" class="form-check-input mass-action-select-all" form="mass-action-form" />
@@ -226,7 +226,7 @@
                     {
                         var detailsId = $"invoice_details_{invoice.InvoiceId}";
                         <tr id="invoice_@invoice.InvoiceId" class="mass-action-row">
-                            <td class="only-for-js align-middle">
+                            <td class="only-for-js align-middle" permission="@Policies.CanModifyInvoices">
                                 <input name="selectedItems" type="checkbox" class="form-check-input mass-action-select" value="@invoice.InvoiceId" form="mass-action-form" />
                             </td>
                             <td class="align-middle date-col">@invoice.Date.ToBrowserDate()</td>
@@ -253,7 +253,7 @@
                             </td>
                             <td class="align-middle text-end text-nowrap" style="width:1px">
                                 <div class="d-inline-flex align-items-center" style="gap:16px;padding-left:24px">
-                                    <span class="dropup">
+                                    <span class="dropup" permission="@Policies.CanModifyInvoices">
                                         <button class="btn btn-link p-0 @(!string.IsNullOrEmpty(invoice.Comment) ? "text-primary" : "text-secondary")" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-haspopup="true" aria-expanded="false" title="@(!string.IsNullOrEmpty(invoice.Comment) ? invoice.Comment : StringLocalizer["Add a comment"])">
                                             <vc:icon symbol="actions-comment" />
                                         </button>

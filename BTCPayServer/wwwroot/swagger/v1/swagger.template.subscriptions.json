@@ -338,7 +338,8 @@
                 "security": [
                     {
                         "API_Key": [
-                            "btcpay.store.canviewofferings"
+                            "btcpay.store.canviewofferings",
+                            "btcpay.store.canmanagesubscribers"
                         ],
                         "Basic": []
                     }
@@ -364,6 +365,9 @@
                                 }
                             }
                         }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions to view this subscriber."
                     },
                     "404": {
                         "description": "Subscriber not found."

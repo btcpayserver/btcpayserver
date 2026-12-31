@@ -780,7 +780,7 @@
                         "name": "count",
                         "in": "query",
                         "required": false,
-                        "description": "Number of addresses to preview",
+                        "description": "Exclusive end index of the address range. Defaults to 10 and must be between `offset` and `offset + 1000`, inclusive. For example, `offset=20&count=35` previews addresses 20 through 34.",
                         "schema": {
                             "type": "number"
                         }
@@ -840,7 +840,7 @@
                         "name": "count",
                         "in": "query",
                         "required": false,
-                        "description": "Number of addresses to preview",
+                        "description": "Exclusive end index of the address range. Defaults to 10 and must be between `offset` and `offset + 1000`, inclusive. For example, `offset=20&count=35` previews addresses 20 through 34.",
                         "schema": {
                             "type": "number"
                         }

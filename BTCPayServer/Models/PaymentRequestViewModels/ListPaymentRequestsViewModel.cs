@@ -174,11 +174,12 @@ namespace BTCPayServer.Models.PaymentRequestViewModels
             {
 
             }
-            public PaymentRequestInvoice? GetReusableInvoice(decimal? amount)
+            public PaymentRequestInvoice? GetReusableInvoice(decimal? amount, decimal amountDue)
             {
                 return this
                     .Where(i => amount is null || amount.Value == i.Amount)
-                    .FirstOrDefault(invoice => stateAllowedToDisplay.Contains(invoice.State));
+                    .Where(i => stateAllowedToDisplay.Contains(i.State))
+                    .FirstOrDefault(i => i.NetDue <= amountDue);
             }
         }
 #nullable restore
@@ -199,6 +200,7 @@ namespace BTCPayServer.Models.PaymentRequestViewModels
             public string Id { get; set; }
             public DateTime ExpiryDate { get; set; }
             public decimal Amount { get; set; }
+            public decimal NetDue { get; set; }
             public string AmountFormatted { get; set; }
             public InvoiceState State { get; set; }
             public string StateFormatted { get; set; }

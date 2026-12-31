@@ -174,11 +174,6 @@ namespace BTCPayServer.Models.PaymentRequestViewModels
             {
 
             }
-            /// <summary>
-            /// A pending invoice the payer can be sent to instead of a new one. An invoice that would
-            /// collect more than the payment request still has due is not reused: a new invoice is
-            /// capped to the amount due, so reusing a larger one would overcharge the payer.
-            /// </summary>
             public PaymentRequestInvoice? GetReusableInvoice(decimal? amount, decimal amountDue)
             {
                 return this

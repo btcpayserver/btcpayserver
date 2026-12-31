@@ -1,3 +1,4 @@
+using System;
 using System.Net;
 using System.Net.Http;
 using BTCPayServer.Configuration;
@@ -17,6 +18,10 @@ namespace BTCPayServer.Services
             else if (opts.SocksEndpoint is DnsEndPoint endpoint2)
             {
                 this.Proxy = new WebProxy($"socks5://{endpoint2.Host}:{endpoint2.Port}");
+            }
+            else
+            {
+                throw new NotSupportedException("This server does not support .onion URLs because no SOCKS endpoint is configured.");
             }
         }
     }

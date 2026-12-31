@@ -151,7 +151,6 @@ public class WebhookSender(
     private async Task<DeliveryResult> SendDelivery(WebhookDeliveryRequest ctx, CancellationToken cancellationToken)
     {
         Uri uri = new(ctx.WebhookBlob.Url, UriKind.Absolute);
-        var httpClient = GetClient(uri);
         using HttpRequestMessage request = new();
         request.RequestUri = uri;
         request.Method = HttpMethod.Post;
@@ -165,8 +164,10 @@ public class WebhookSender(
         ctx.Delivery.DeliveryTime = DateTimeOffset.UtcNow;
         var deliveryBlob = ctx.Delivery.GetBlob() ?? new WebhookDeliveryBlob();
         deliveryBlob.Request = bytes;
+        var retryOnFailure = true;
         try
         {
+            var httpClient = GetClient(uri);
             using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
@@ -182,6 +183,7 @@ public class WebhookSender(
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
+            retryOnFailure = ex is not NotSupportedException;
             deliveryBlob.Status = WebhookDeliveryStatus.Failed;
             deliveryBlob.ErrorMessage = ex.Message;
         }
@@ -198,8 +200,8 @@ public class WebhookSender(
                 429 => true,
                 // Retry on request timeout
                 408 => true,
-                // Retry when no HTTP code (network/connection errors)
-                null => true,
+                // Retry network failures unless the operation is unsupported.
+                null => retryOnFailure,
                 // Don't retry on client errors (4xx except 408, 429) or success (2xx, 3xx)
                 _ => false
             },

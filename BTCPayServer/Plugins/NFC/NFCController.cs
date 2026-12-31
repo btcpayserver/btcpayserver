@@ -112,9 +112,9 @@ namespace BTCPayServer.Plugins.NFC
             }
 
             LNURLWithdrawRequest info;
-            var httpClient = CreateHttpClient(uri);
             try
             {
+                var httpClient = CreateHttpClient(uri);
                 info = await LNURL.LNURL.FetchInformation(uri, tag, httpClient) as LNURLWithdrawRequest;
             }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
@@ -207,7 +207,7 @@ namespace BTCPayServer.Plugins.NFC
 
             try
             {
-                httpClient = CreateHttpClient(info.Callback);
+                var httpClient = CreateHttpClient(info.Callback);
                 var result = await info.SendRequest(bolt11, httpClient, null, null);
                 if (!string.IsNullOrEmpty(result.Status) && result.Status.Equals("ok", StringComparison.InvariantCultureIgnoreCase))
                 {

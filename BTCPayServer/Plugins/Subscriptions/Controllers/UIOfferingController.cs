@@ -194,7 +194,7 @@ public partial class UIOfferingController(
         }
         else if (command is "refund" && amount is > 0)
         {
-            var store = storeRepository.FindStore(storeId);
+            var store = await storeRepository.FindStore(storeId);
             if (!(await authorizationService.AuthorizeAsync(User, store, new PolicyRequirement(Policies.CanCreateNonApprovedPullPayments))).Succeeded)
                 return Forbid();
 

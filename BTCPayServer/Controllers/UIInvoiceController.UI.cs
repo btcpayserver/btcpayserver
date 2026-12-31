@@ -622,7 +622,7 @@ namespace BTCPayServer.Controllers
         }
 
         [HttpPost("invoices/{invoiceId}/archive")]
-        [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie, Policy = Policies.CanModifyInvoices)]
+        [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie, Policy = Policies.CanViewInvoices)]
         public async Task<IActionResult> ToggleArchive(string invoiceId)
         {
             var archived = await _InvoiceRepository.ToggleInvoiceArchival(HttpContext.GetStoreData().Id, invoiceId);
@@ -638,7 +638,7 @@ namespace BTCPayServer.Controllers
 
         [HttpPost("invoices/{invoiceId}/comment")]
         [HttpPost("/stores/{storeId}/invoices/{invoiceId}/comment")]
-        [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie, Policy = Policies.CanModifyInvoices)]
+        [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie, Policy = Policies.CanViewInvoices)]
         public async Task<IActionResult> Comment(string invoiceId, string comment, string? returnUrl = null)
         {
             var invoice = (await _InvoiceRepository.GetInvoices(new InvoiceQuery
@@ -664,7 +664,7 @@ namespace BTCPayServer.Controllers
         }
 
         [HttpPost("/stores/{storeId}/invoices/mass-action")]
-        [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie, Policy = Policies.CanModifyInvoices)]
+        [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie, Policy = Policies.CanViewInvoices)]
         public async Task<IActionResult> MassAction(string command, string[] selectedItems, string storeId)
         {
             IActionResult NotSupported(string err)

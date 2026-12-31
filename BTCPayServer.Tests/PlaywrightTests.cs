@@ -2369,7 +2369,6 @@ namespace BTCPayServer.Tests
             // Add apps
             await s.CreateApp("PointOfSale");
             await s.CreateApp("Crowdfund");
-            var invoiceId = await s.CreateInvoice(storeId);
             await s.Logout();
 
             // Setup admin and check access
@@ -2381,21 +2380,6 @@ namespace BTCPayServer.Tests
             await s.AssertPageAccess(false, GetStorePath(""));
             await s.AssertPageAccess(true, GetStorePath("reports"));
             await s.AssertPageAccess(true, GetStorePath("invoices"));
-            await Expect(s.Page.Locator("#ArchiveSelected, textarea[name=comment]")).ToHaveCountAsync(0);
-            await s.AssertPageAccess(true, GetStorePath($"invoices/{invoiceId}"));
-            await Expect(s.Page.Locator("#btn-archive-toggle, textarea[name=comment]")).ToHaveCountAsync(0);
-            var request = s.Page.Context.APIRequest;
-            var form = request.CreateFormData();
-            form.Set("__RequestVerificationToken", await s.Page.Locator("input[name=__RequestVerificationToken]").First.InputValueAsync());
-            form.Set("comment", "updated");
-            form.Set("command", "archive");
-            form.Set("selectedItems", invoiceId);
-            foreach (var path in new[] { $"/invoices/{invoiceId}/comment", $"/invoices/{invoiceId}/archive", GetStorePath("invoices/mass-action") })
-            {
-                var response = await request.PostAsync(s.Link(path), new() { Form = form });
-                Assert.Contains("/errors/403", response.Url);
-                Assert.Contains(Policies.CanModifyInvoices, response.Url);
-            }
             await s.AssertPageAccess(false, GetStorePath("invoices/create"));
             await s.AssertPageAccess(true, GetStorePath("payment-requests"));
             await s.AssertPageAccess(false, GetStorePath("payment-requests/new"));

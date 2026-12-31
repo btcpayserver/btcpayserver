@@ -1,4 +1,3 @@
-using System;
 using System.Net;
 using System.Net.Http;
 using BTCPayServer.Configuration;
@@ -21,7 +20,7 @@ namespace BTCPayServer.Services
             }
             else
             {
-                throw new InvalidOperationException("Onion connections require a configured SOCKS endpoint.");
+                throw new ConfigException("Onion connections require a configured SOCKS endpoint.");
             }
         }
     }

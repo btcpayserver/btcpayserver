@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using BTCPayServer.Client.Models;
+using BTCPayServer.Configuration;
 using BTCPayServer.Data;
 using BTCPayServer.Services.Stores;
 using Microsoft.EntityFrameworkCore;
@@ -164,6 +165,7 @@ public class WebhookSender(
         ctx.Delivery.DeliveryTime = DateTimeOffset.UtcNow;
         var deliveryBlob = ctx.Delivery.GetBlob() ?? new WebhookDeliveryBlob();
         deliveryBlob.Request = bytes;
+        var configurationError = false;
         try
         {
             var httpClient = GetClient(uri);
@@ -182,6 +184,7 @@ public class WebhookSender(
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
+            configurationError = ex is ConfigException;
             deliveryBlob.Status = WebhookDeliveryStatus.Failed;
             deliveryBlob.ErrorMessage = ex.Message;
         }
@@ -198,8 +201,8 @@ public class WebhookSender(
                 429 => true,
                 // Retry on request timeout
                 408 => true,
-                // Retry when no HTTP code (network/connection errors)
-                null => true,
+                // Retry network failures, but configuration errors require operator action.
+                null => !configurationError,
                 // Don't retry on client errors (4xx except 408, 429) or success (2xx, 3xx)
                 _ => false
             },

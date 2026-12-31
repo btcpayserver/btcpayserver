@@ -82,8 +82,16 @@ public class LightningPendingPayoutListener : BaseAsyncService
                 if (pm is null)
                     continue;
 
-                var client =
-                    pm.CreateLightningClient(networks[pmi], _options.Value, _lightningClientFactoryService);
+                ILightningClient client;
+                try
+                {
+                    client = pm.CreateLightningClient(networks[pmi], _options.Value, _lightningClientFactoryService);
+                }
+                catch (Exception) when (!CancellationToken.IsCancellationRequested)
+                {
+                    // Leave this group's payouts pending and check the other nodes.
+                    continue;
+                }
                 var expectedProofs = payoutByStoreByPaymentMethod.ToDictionary(
                     payoutData => payoutData.Id,
                     payoutData => payoutData.GetProofBlobJson());

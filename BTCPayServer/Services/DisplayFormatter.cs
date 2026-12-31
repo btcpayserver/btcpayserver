@@ -39,7 +39,7 @@ public class DisplayFormatter
         var provider = _currencyNameTable.GetNumberFormatInfo(currency, true);
         var div = divisibility is int d ? d :  currencyData.Divisibility;
         value = value.RoundToSignificant(ref div);
-        if (divisibility != provider.CurrencyDecimalDigits)
+        if (div != provider.CurrencyDecimalDigits)
         {
             provider = (NumberFormatInfo)provider.Clone();
             provider.CurrencyDecimalDigits = div;

@@ -1315,6 +1315,10 @@ namespace BTCPayServer.Tests
                 actual = actual.Replace("￥", "¥"); // Hack so JPY test pass on linux as well
                 Assert.Equal(test.Item2, actual);
             }
+            // An explicit divisibility equal to the format's digits keeps the digits rounding preserved
+            Assert.Equal("0.0005 USD", displayFormatter.Currency(0.0005m, "USD", divisibility: 2));
+            Assert.Equal("0.000000005 BTC", displayFormatter.Currency(0.000000005m, "BTC", divisibility: 8));
+            Assert.Equal("0.10 USD", displayFormatter.Currency(0.1m, "USD", divisibility: 2));
             // Negative amounts keep the same significant digits as positive ones
             Assert.Equal(-0.0005m, (-0.0005m).RoundToSignificant(2));
             Assert.Equal(-1000.00m, (-1000.0001m).RoundToSignificant(2));

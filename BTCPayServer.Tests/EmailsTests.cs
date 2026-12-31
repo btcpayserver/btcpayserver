@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using BTCPayServer.Abstractions.Models;
 using BTCPayServer.Client;
 using BTCPayServer.Client.Models;
+using BTCPayServer.Controllers;
 using BTCPayServer.Data;
 using BTCPayServer.Events;
 using BTCPayServer.Plugins.Emails.Controllers;
@@ -208,6 +209,7 @@ public class EmailsTests(ITestOutputHelper helper) : UnitTestBase(helper)
         };
         var actualUpdated = await adminClient.UpdateServerEmailSettings(data);
 
+        Assert.IsType<RedirectToActionResult>(await admin.GetController<UIServerController>().Policies(tester.NetworkProvider, new PoliciesSettings()));
         var finalEmailSettings = await adminClient.GetServerEmailSettings();
         // email password is masked and not returned from the server once set
         data.Password = null;

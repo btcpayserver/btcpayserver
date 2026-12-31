@@ -273,14 +273,17 @@ namespace BTCPayServer
         internal static Dictionary<string, string> ExtractValues(string connectionString)
         {
             ArgumentNullException.ThrowIfNull(connectionString);
-            string[] source = connectionString.Split(new char[1] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+            var source = connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var kv = new Dictionary<string, string>();
-            foreach (string item in source.Select((string p) => p.Trim()))
+            foreach (var item in source)
             {
                 int num = item.IndexOf('=');
-                if (num == -1)
-                    continue;
+                if (num <= 0)
+                    return new();
                 string text = item.Substring(0, num).Trim().ToLowerInvariant();
+                // A standalone URL can contain '=' in its query string.
+                if (text.Contains("://"))
+                    return new();
                 string value = item.Substring(num + 1).Trim();
                 kv.TryAdd(text, value);
             }

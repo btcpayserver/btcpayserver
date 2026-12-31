@@ -151,7 +151,6 @@ public class WebhookSender(
     private async Task<DeliveryResult> SendDelivery(WebhookDeliveryRequest ctx, CancellationToken cancellationToken)
     {
         Uri uri = new(ctx.WebhookBlob.Url, UriKind.Absolute);
-        var httpClient = GetClient(uri);
         using HttpRequestMessage request = new();
         request.RequestUri = uri;
         request.Method = HttpMethod.Post;
@@ -167,6 +166,7 @@ public class WebhookSender(
         deliveryBlob.Request = bytes;
         try
         {
+            var httpClient = GetClient(uri);
             using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {

@@ -8,8 +8,8 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using BTCPayServer.Client.Models;
-using BTCPayServer.Configuration;
 using BTCPayServer.Data;
+using BTCPayServer.Services;
 using BTCPayServer.Services.Stores;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
@@ -165,7 +165,7 @@ public class WebhookSender(
         ctx.Delivery.DeliveryTime = DateTimeOffset.UtcNow;
         var deliveryBlob = ctx.Delivery.GetBlob() ?? new WebhookDeliveryBlob();
         deliveryBlob.Request = bytes;
-        var configurationError = false;
+        var unsupportedOnionUrl = false;
         try
         {
             var httpClient = GetClient(uri);
@@ -184,7 +184,7 @@ public class WebhookSender(
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            configurationError = ex is ConfigException;
+            unsupportedOnionUrl = ex is OnionUrlNotSupportedException;
             deliveryBlob.Status = WebhookDeliveryStatus.Failed;
             deliveryBlob.ErrorMessage = ex.Message;
         }
@@ -201,8 +201,8 @@ public class WebhookSender(
                 429 => true,
                 // Retry on request timeout
                 408 => true,
-                // Retry network failures, but configuration errors require operator action.
-                null => !configurationError,
+                // Retry network failures unless the destination is unsupported.
+                null => !unsupportedOnionUrl,
                 // Don't retry on client errors (4xx except 408, 429) or success (2xx, 3xx)
                 _ => false
             },

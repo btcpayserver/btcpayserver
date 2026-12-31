@@ -1,9 +1,13 @@
+using System;
 using System.Net;
 using System.Net.Http;
 using BTCPayServer.Configuration;
 
 namespace BTCPayServer.Services
 {
+    internal sealed class OnionUrlNotSupportedException()
+        : NotSupportedException("This server does not support .onion URLs because no SOCKS endpoint is configured.");
+
     public class Socks5HttpClientHandler : HttpClientHandler
     {
         public Socks5HttpClientHandler(BTCPayServerOptions opts)
@@ -20,7 +24,7 @@ namespace BTCPayServer.Services
             }
             else
             {
-                throw new ConfigException("Onion connections require a configured SOCKS endpoint.");
+                throw new OnionUrlNotSupportedException();
             }
         }
     }

@@ -37,6 +37,7 @@ using NBitcoin.Altcoins;
 using NBXplorer;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using NicolasDorier.RateLimits;
 using Xunit;
 using static Microsoft.Playwright.Assertions;
 
@@ -615,6 +616,14 @@ namespace BTCPayServer.Tests
                 var payoutsData = await ctx.Payouts.Where(p => p.PullPaymentDataId == pullPaymentId).ToListAsync();
                 Assert.True(payoutsData.All(p => p.State == PayoutState.Completed));
             });
+
+            var limits = s.Server.PayTester.GetService<IRateLimitService>();
+            limits.SetZone($"zone={ZoneLimits.PublicInvoices} rate=1r/d burst=1 nodelay");
+            var url = $"BTC/lnurl/{storeId}/pay";
+            using var first = await s.Server.PayTester.HttpClient.GetAsync(url);
+            first.EnsureSuccessStatusCode();
+            using var second = await s.Server.PayTester.HttpClient.GetAsync(url);
+            Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
         }
 
         [Fact]

@@ -430,7 +430,8 @@ namespace BTCPayServer.Rating
                         Values.Push(a * b);
                         break;
                     case SyntaxKind.DivideExpression:
-                        if (a.Ask == decimal.Zero || b.Ask == decimal.Zero)
+                        // a / b divides a.Bid by b.Ask and a.Ask by b.Bid, so only b can be a zero divisor
+                        if (b.Bid == decimal.Zero || b.Ask == decimal.Zero)
                         {
                             Errors.Add(RateRulesErrors.DivideByZero);
                         }

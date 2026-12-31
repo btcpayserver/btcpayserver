@@ -263,6 +263,7 @@ namespace BTCPayServer.Controllers
                 return View(settings);
 
             settings.DefaultRole = _policiesSettings.DefaultRole;
+            settings.DisableStoresToUseServerEmailSettings = _policiesSettings.DisableStoresToUseServerEmailSettings;
             await _SettingsRepository.UpdateSetting(settings);
             _ = _transactionLinkProviders.RefreshTransactionLinkTemplates();
             if (_policiesSettings.LangTranslation != settings.LangTranslation)

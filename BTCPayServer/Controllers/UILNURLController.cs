@@ -635,6 +635,8 @@ namespace BTCPayServer
             var pmi = GetLNUrlPaymentMethodId(cryptoCode, store, out _);
             if (pmi is null)
                 return NotFound(StringLocalizer["LNURL or LN is disabled"]);
+            if (HttpContext.Connection.RemoteIpAddress is { } addr && !await _rateLimitService.Throttle(ZoneLimits.PublicInvoices, addr.ToString(), HttpContext.RequestAborted))
+                return new TooManyRequestsResult(ZoneLimits.PublicInvoices);
 
             InvoiceEntity i;
             try

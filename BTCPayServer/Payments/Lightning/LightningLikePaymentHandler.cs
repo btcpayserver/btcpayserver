@@ -325,7 +325,7 @@ namespace BTCPayServer.Payments.Lightning
                     }
 
                 }
-                catch (Exception ex) when (ex is FormatException or OnionUrlNotSupportedException)
+                catch (Exception ex) when (ex is FormatException or NotSupportedException)
                 {
                     validationContext.ModelState.AddModelError(nameof(config.ConnectionString), ex.Message);
                     return;

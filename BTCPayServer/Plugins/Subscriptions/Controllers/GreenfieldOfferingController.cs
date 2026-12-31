@@ -314,7 +314,6 @@ namespace BTCPayServer.Plugins.Subscriptions.Controllers
             return Ok(Mapper.MapPlan(plan));
         }
 
-        [Authorize(AuthenticationSchemes = AuthenticationSchemes.Greenfield, Policy = SubscriptionsPolicies.CanManageSubscribers)]
         [HttpGet("~/api/v1/stores/{storeId}/offerings/{offeringId}/subscribers/{customerSelector}")]
         public async Task<IActionResult> GetSubscriber(string storeId, string offeringId,
             [ModelBinder<CustomerSelectorModelBinder>]

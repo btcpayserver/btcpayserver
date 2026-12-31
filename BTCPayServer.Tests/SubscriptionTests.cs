@@ -789,11 +789,7 @@ public class SubscriptionTests(ITestOutputHelper testOutputHelper) : UnitTestBas
         Assert.Equal(2, planCheckout.Subscriber.Offering.Plans.Count);
         Assert.Equal("test", planCheckout.Subscriber.Metadata["sub"]?.ToString());
 
-        var viewer = await user.CreateClient(SubscriptionsPolicies.CanViewOfferings);
-        await AssertEx.AssertPermissionError(SubscriptionsPolicies.CanManageSubscribers,
-            () => viewer.GetSubscriber(user.StoreId, offering.Id, planCheckout.Subscriber.Customer.Id));
-        var manager = await user.CreateClient(SubscriptionsPolicies.CanViewOfferings, SubscriptionsPolicies.CanManageSubscribers);
-        var subscriber = await manager.GetSubscriber(user.StoreId, offering.Id, planCheckout.Subscriber.Customer.Id);
+        var subscriber = await client.GetSubscriber(user.StoreId, offering.Id, planCheckout.Subscriber.Customer.Id);
         Assert.Equal(planCheckout.Subscriber.Customer.Id, subscriber.Customer.Id);
         subscriber = await client.GetSubscriber(user.StoreId, offering.Id, "test@gmail.com");
         Assert.Equal(planCheckout.Subscriber.Customer.Id, subscriber.Customer.Id);

@@ -45,9 +45,10 @@ public class Bip21UriTests
     {
         // Only the singletons are rejected here; other keys, repeats
         // included, pass through for the parser's own semantics.
-        var uri = $"bitcoin:{Address}?amount=0.5&lightning=lnbc1aaa&lightning=lnbc1bbb&foo=1&FOO=2";
+        var address = Address;
+        var uri = $"bitcoin:{address}?amount=0.5&lightning=lnbc1aaa&lightning=lnbc1bbb&foo=1&FOO=2";
         Assert.Equal(
-            $"bitcoin:{Address}?amount=0.5&lightning=lnbc1aaa&lightning=lnbc1bbb&foo=1&foo=2",
+            $"bitcoin:{address}?amount=0.5&lightning=lnbc1aaa&lightning=lnbc1bbb&foo=1&foo=2",
             Bip21Uri.NormalizeQueryKeys(uri));
     }
 

@@ -30,12 +30,14 @@ window.addEventListener("load", () => {
                 showInvalidPaymentLinkMessage();
                 return;
             }
+            document.getElementById('invalidPaymentLinkMessage')?.remove();
             document.querySelector(`[name="Outputs[${outputIndex}].DestinationAddress"]`).value = bip21[1];
             const amount = params.find(([k]) => k === 'amount');
             if (amount) {
                 document.querySelector(`[name="Outputs[${outputIndex}].Amount"]`).value = amount[1];
             }
         } else {
+            document.getElementById('invalidPaymentLinkMessage')?.remove();
             document.querySelector(`[name="Outputs[${outputIndex}].DestinationAddress"]`).value = data;
         }
     }, 'scanModal');

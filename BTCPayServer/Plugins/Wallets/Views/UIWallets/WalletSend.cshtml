@@ -64,7 +64,7 @@
     <input type="hidden" asp-for="CryptoCode" />
     <input type="hidden" asp-for="BackUrl" />
     <input type="hidden" asp-for="ReturnUrl" />
-    <input type="hidden" name="BIP21" id="BIP21" />
+    <input type="hidden" name="BIP21" id="BIP21" data-invalid-link-message="@StringLocalizer["The provided BIP21 payment URI was malformed"]" />
 
     @if (!ViewContext.ModelState.IsValid)
     {

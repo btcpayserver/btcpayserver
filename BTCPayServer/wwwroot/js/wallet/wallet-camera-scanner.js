@@ -6,22 +6,63 @@ window.addEventListener("load", () => {
             document.getElementById("BIP21").value = data;
             document.getElementById("SendForm").submit();
         } else if (bip21 && bip21.length >= 2) {
-            // BIP 321: query keys are case-insensitive, and a URI with a
-            // req- parameter we do not implement is invalid as a whole.
+            // BIP 321: query keys are case-insensitive. A URI with a req-
+            // parameter we do not implement is invalid as a whole, and so
+            // is one that repeats a singleton key (amount/label/message/
+            // pop) in any casing: filling in one of two amounts would be
+            // guessing. Reject those with a visible message instead of
+            // silently keeping the previous destination and amount.
+            // Unknown keys, repeats included, do not block the scan.
             const params = bip21.length === 3 && bip21[2]
                 ? [...new URLSearchParams(bip21[2])].map(([k, v]) => [k.toLowerCase(), v])
                 : [];
-            if (!params.some(([k]) => k.startsWith('req-'))) {
-                document.querySelector(`[name="Outputs[${outputIndex}].DestinationAddress"]`).value = bip21[1];
-                const amount = params.find(([k]) => k === 'amount');
-                if (amount) {
-                    document.querySelector(`[name="Outputs[${outputIndex}].Amount"]`).value = amount[1];
+            const singletons = ['amount', 'label', 'message', 'pop'];
+            const seen = new Set();
+            let invalid = false;
+            for (const [k] of params) {
+                if (k.startsWith('req-') || (singletons.includes(k) && seen.has(k))) {
+                    invalid = true;
+                    break;
                 }
+                seen.add(k);
+            }
+            if (invalid) {
+                showInvalidPaymentLinkMessage();
+                return;
+            }
+            document.querySelector(`[name="Outputs[${outputIndex}].DestinationAddress"]`).value = bip21[1];
+            const amount = params.find(([k]) => k === 'amount');
+            if (amount) {
+                document.querySelector(`[name="Outputs[${outputIndex}].Amount"]`).value = amount[1];
             }
         } else {
             document.querySelector(`[name="Outputs[${outputIndex}].DestinationAddress"]`).value = data;
         }
     }, 'scanModal');
+
+    function showInvalidPaymentLinkMessage() {
+        document.getElementById('invalidPaymentLinkMessage')?.remove();
+        const message = document.getElementById('BIP21')?.dataset.invalidLinkMessage
+            || 'The provided BIP21 payment URI was malformed';
+        const alert = document.createElement('div');
+        alert.id = 'invalidPaymentLinkMessage';
+        alert.className = 'alert alert-danger alert-dismissible fade show';
+        alert.setAttribute('role', 'alert');
+        alert.textContent = message;
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'btn-close';
+        close.setAttribute('data-bs-dismiss', 'alert');
+        alert.appendChild(close);
+        const form = document.getElementById('SendForm');
+        if (form) {
+            form.parentNode.insertBefore(alert, form);
+        } else {
+            document.body.prepend(alert);
+        }
+        alert.scrollIntoView({ block: 'center' });
+    }
+
     const $scanModal = document.getElementById('scanModal');
     $scanModal.addEventListener('show.bs.modal', e => {
         const { index } = e.relatedTarget.dataset;

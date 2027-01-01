@@ -7,6 +7,7 @@ using BTCPayServer.Events;
 using BTCPayServer.Plugins.Monetization;
 using BTCPayServer.Services;
 using BTCPayServer.Views.Server;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Playwright;
 using Xunit;
 using static BTCPayServer.Tests.SubscriptionTests;
@@ -16,6 +17,38 @@ namespace BTCPayServer.Tests;
 
 public class MonetizationTests(ITestOutputHelper helper) : UnitTestBase(helper)
 {
+    [Fact]
+    [Trait("Playwright", "Playwright-2")]
+    public async Task EnrollsUsersSeparatelyWhenABillingEmailIsReused()
+    {
+        await using var s = CreatePlaywrightTester(newDb: true);
+        await s.StartAsync();
+        await s.RegisterNewUser(true);
+        await s.CreateNewStore();
+        await GoToMonetization(s);
+        await s.ClickPagePrimary();
+        await s.ConfirmModal();
+        await s.FindAlertMessage(partialText: "Monetization activated");
+
+        var first = await s.Server.WaitForEvent<SubscriptionEvent.NewSubscriber>(
+            () => CreateUser(s, "first@example.com"));
+        var factory = s.Server.PayTester.GetService<ApplicationDbContextFactory>();
+        const string email = "billing@example.com";
+        await using (var ctx = factory.CreateContext())
+        {
+            var customer = await ctx.Customers.Include(c => c.CustomerIdentities)
+                .SingleAsync(c => c.Id == first.Subscriber.CustomerId);
+            customer.Email.Set(email);
+            await ctx.SaveChangesAsync();
+        }
+
+        var second = await s.Server.WaitForEvent<SubscriptionEvent.NewSubscriber>(
+            () => CreateUser(s, email), evt => evt.Subscriber.Customer.Email.Get() == email);
+        Assert.NotEqual(first.Subscriber.CustomerId, second.Subscriber.CustomerId);
+        Assert.NotNull(second.Subscriber.GetApplicationUserId());
+        Assert.NotEqual(first.Subscriber.GetApplicationUserId(), second.Subscriber.GetApplicationUserId());
+    }
+
     [Fact]
     [Trait("Playwright", "Playwright-2")]
     public async Task DoesNotAttachNewSubscriberToExistingUser()

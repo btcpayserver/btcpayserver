@@ -263,6 +263,12 @@ public class MonetizationHostedService(
                                     SELECT c.id AS customer_id, um.email, um.user_id  FROM users_to_migrate um
                                     JOIN customers_identities ci ON ci.type = 'Email' AND ci.value = um.email
                                     JOIN customers c ON c.id = ci.customer_id AND c.store_id = @storeId
+                                    -- A billing address can outlive the account's login email.
+                                    WHERE NOT EXISTS (
+                                        SELECT 1 FROM customers_identities owner
+                                        WHERE owner.customer_id = c.id AND owner.type = @applicationUserId
+                                          AND owner.value <> um.user_id
+                                    )
                                 ),
                                 customers_to_create AS (
                                     SELECT COALESCE(um.customer_id, 'cust_' || translate(encode(decode(md5(um.email || @salt), 'hex'), 'base64'), '/=+-', '')) AS customer_id, um.email, um.user_id FROM users_to_migrate um

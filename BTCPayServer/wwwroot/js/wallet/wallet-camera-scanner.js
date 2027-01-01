@@ -12,10 +12,9 @@ window.addEventListener("load", () => {
             // pop/payout) in any casing: filling in one of two amounts
             // would be guessing, and two payout values name two different
             // payouts, matching the server parser where payout is also a
-            // singleton. Reject before touching the row, so the previous
-            // destination and amount stay in place. Reject those with a
-            // visible message instead of silently keeping the previous
-            // destination and amount.
+            // singleton. Reject those with a visible message, before
+            // touching the row, so the previous destination and amount
+            // stay in place.
             // Unknown keys, repeats included, do not block the scan.
             // The fragment is not part of the query (the server parser
             // separates it too), so req- text after '#' must not reject

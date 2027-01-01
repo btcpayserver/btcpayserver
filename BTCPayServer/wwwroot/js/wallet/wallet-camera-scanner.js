@@ -13,8 +13,12 @@ window.addEventListener("load", () => {
             // guessing. Reject those with a visible message instead of
             // silently keeping the previous destination and amount.
             // Unknown keys, repeats included, do not block the scan.
-            const params = bip21.length === 3 && bip21[2]
-                ? [...new URLSearchParams(bip21[2])].map(([k, v]) => [k.toLowerCase(), v])
+            // The fragment is not part of the query (the server parser
+            // separates it too), so req- text after '#' must not reject
+            // the scan.
+            const query = bip21.length === 3 && bip21[2] ? bip21[2].split('#')[0] : '';
+            const params = query
+                ? [...new URLSearchParams(query)].map(([k, v]) => [k.toLowerCase(), v])
                 : [];
             const singletons = ['amount', 'label', 'message', 'pop'];
             const seen = new Set();
@@ -34,7 +38,11 @@ window.addEventListener("load", () => {
             document.querySelector(`[name="Outputs[${outputIndex}].DestinationAddress"]`).value = bip21[1];
             const amount = params.find(([k]) => k === 'amount');
             if (amount) {
-                document.querySelector(`[name="Outputs[${outputIndex}].Amount"]`).value = amount[1];
+                const amountInput = document.querySelector(`[name="Outputs[${outputIndex}].Amount"]`);
+                amountInput.value = amount[1];
+                // WalletSend.js recalculates the fiat value on 'input';
+                // setting .value alone would leave the old fiat amount.
+                amountInput.dispatchEvent(new Event('input', { bubbles: true }));
             }
         } else {
             document.getElementById('invalidPaymentLinkMessage')?.remove();

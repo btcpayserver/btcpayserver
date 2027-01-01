@@ -1324,6 +1324,11 @@ namespace BTCPayServer.Tests
             Assert.Equal(-1000.00m, (-1000.0001m).RoundToSignificant(2));
             Assert.Equal(0, GetCurrencyNameTable().GetNumberFormatInfo("ARS").CurrencyDecimalDigits);
             Assert.Equal(0, GetCurrencyNameTable().GetNumberFormatInfo("COP").CurrencyDecimalDigits);
+            // Nano (XNO) can price apps and payment requests; its raw unit (10^-30) is past decimal's scale, so 6 places
+            var xno = GetCurrencyNameTable().GetCurrencyData("XNO", false);
+            Assert.NotNull(xno);
+            Assert.True(xno.Crypto);
+            Assert.Equal(6, xno.Divisibility);
         }
 
         [Fact]

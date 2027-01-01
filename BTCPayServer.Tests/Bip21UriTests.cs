@@ -66,12 +66,32 @@ public class Bip21UriTests
     public void PayoutKeyIsRecognizedInAnyCasing()
     {
         // The wallet send form reads the payout id out of
-        // UnknownParameters by name, so "payout" is normalized like the
-        // singletons. It is not a singleton itself: a repeat keeps the
-        // first value instead of rejecting the link.
+        // UnknownParameters by name (LoadFromBIP21 sets PayoutId from
+        // it), so a single "payout" key is normalized like the other
+        // singletons and its value keeps its casing.
         var address = Address;
-        var parsed = Bip21Uri.Parse($"bitcoin:{address}?amount=0.5&PAYOUT=first&payout=second", Network.RegTest);
-        Assert.Equal("first", parsed.UnknownParameters["payout"]);
+        var parsed = Bip21Uri.Parse($"bitcoin:{address}?amount=0.5&PAYOUT=PayoutIdValue", Network.RegTest);
+        Assert.Equal("PayoutIdValue", parsed.UnknownParameters["payout"]);
+    }
+
+    [Theory]
+    [InlineData("payout=first&payout=second")]
+    [InlineData("PAYOUT=first&payout=second")]
+    [InlineData("payout=first&PAYOUT=second")]
+    [InlineData("Payout=first&pAyOuT=second")]
+    [InlineData("payout=same&PAYOUT=same")]
+    public void DuplicatePayoutKeysAreRejected(string query)
+    {
+        // "payout" names the payout a send-form row settles, so two of
+        // them are ambiguous in the same way two amounts are. Before
+        // normalization "PAYOUT=first&payout=second" resolved to the
+        // lower-case "second" and an exact repeat was rejected; after
+        // lower-casing, silently keeping the first would point the row
+        // at a different payout than the link used to. Reject instead,
+        // through the same Parse call LoadFromBIP21 makes, so the form
+        // shows its malformed-URI message and adds no row.
+        Assert.Throws<FormatException>(() =>
+            Bip21Uri.Parse($"bitcoin:{Address}?amount=0.5&{query}", Network.RegTest));
     }
 
     [Fact]

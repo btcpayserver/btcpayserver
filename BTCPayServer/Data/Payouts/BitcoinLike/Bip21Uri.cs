@@ -24,9 +24,16 @@ namespace BTCPayServer.Data
     /// Scoped keys such as "bc-amount" are likewise not the singleton
     /// "amount" and keep their spelling.
     ///
-    /// "amount", "label", "message" and "pop" are singletons: writing one
-    /// twice, in any casing, is ambiguous (which amount would the payer
-    /// mean?), so it is rejected instead of silently keeping one of them.
+    /// "amount", "label", "message", "pop" and "payout" are singletons:
+    /// writing one twice, in any casing, is ambiguous (which amount would
+    /// the payer mean?), so it is rejected instead of silently keeping
+    /// one of them. "payout" belongs here because the wallet send form
+    /// reads it from UnknownParameters as the output's PayoutId: before
+    /// normalization, "PAYOUT=first&amp;payout=second" resolved to the
+    /// lower-case "second" and an exact repeat was rejected outright, so
+    /// quietly keeping the first after lower-casing would change which
+    /// payout the link refers to. Rejecting the duplicate keeps that
+    /// choice with the person who wrote the link.
     /// For any other key the first occurrence wins and later repeats of
     /// the same key are dropped: BitcoinUrlBuilder stores parameters in a
     /// dictionary and rejects duplicates, so passing an exact repeat
@@ -37,12 +44,12 @@ namespace BTCPayServer.Data
     {
         private static readonly HashSet<string> SingletonKeys = new(StringComparer.Ordinal)
         {
-            "amount", "label", "message", "pop"
+            "amount", "label", "message", "pop", "payout"
         };
 
-        // The keys read by name downstream: the singletons above, plus
-        // "payout", which the wallet send form looks up in
-        // UnknownParameters. Only these are lower-cased.
+        // The keys read by name downstream: exactly the singletons above
+        // ("payout" is looked up in UnknownParameters by the wallet send
+        // form). Only these are lower-cased.
         private static readonly HashSet<string> RecognizedKeys = new(StringComparer.Ordinal)
         {
             "amount", "label", "message", "pop", "payout"

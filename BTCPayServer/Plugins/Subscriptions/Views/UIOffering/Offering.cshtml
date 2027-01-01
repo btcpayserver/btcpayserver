@@ -47,7 +47,10 @@
         <div>
             <div>
                 <h6 text-translate="true">Monthly revenue</h6>
-                <h4 class="text-nowrap">@Model.TotalMonthlyRevenue</h4>
+                @foreach (var revenue in Model.MonthlyRevenues)
+                {
+                    <h4 class="text-nowrap">@revenue</h4>
+                }
             </div>
         </div>
     </div>

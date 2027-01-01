@@ -30,15 +30,18 @@ public class SubscribersReportProvider(ApplicationDbContextFactory dbContextFact
                 new("Active", "boolean"),
                 new("CreditBalance", "amount"),
                 new("NextBilling", "datetime"),
+                new("Currency", "text"),
             },
             Charts =
             {
                 new()
                 {
                     Name = "Active subscribers by plan",
-                    Groups = { "Plan" },
+                    Filters = { "this.Active === true" },
+                    Groups = { "Currency", "Plan" },
+                    Totals = { "Currency" },
                     Aggregates = { "CreditBalance" },
-                    HasGrandTotal = true
+                    HasGrandTotal = false
                 }
             }
         };
@@ -64,6 +67,7 @@ public class SubscribersReportProvider(ApplicationDbContextFactory dbContextFact
             data.Add(sub.IsActive);
             data.Add(displayFormatter.ToFormattedAmount(sub.GetCredit(), sub.Plan.Currency));
             data.Add(sub.NextPaymentDue);
+            data.Add(sub.Plan.Currency);
         }
     }
 }
@@ -88,15 +92,17 @@ public class SubscriberCreditHistoryReportProvider(ApplicationDbContextFactory d
                 new("Debit", "amount"),
                 new("Credit", "amount"),
                 new("Balance", "amount"),
+                new("Currency", "text"),
             },
             Charts =
             {
                 new()
                 {
                     Name = "Revenue by plan",
-                    Groups = { "Plan" },
+                    Groups = { "Currency", "Plan" },
+                    Totals = { "Currency" },
                     Aggregates = { "Debit" },
-                    HasGrandTotal = true
+                    HasGrandTotal = false
                 }
             }
         };
@@ -123,6 +129,7 @@ public class SubscriberCreditHistoryReportProvider(ApplicationDbContextFactory d
             data.Add(entry.Debit > 0 ? displayFormatter.ToFormattedAmount(entry.Debit, currency) : null);
             data.Add(entry.Credit > 0 ? displayFormatter.ToFormattedAmount(entry.Credit, currency) : null);
             data.Add(displayFormatter.ToFormattedAmount(entry.Balance, currency));
+            data.Add(currency);
         }
     }
 }

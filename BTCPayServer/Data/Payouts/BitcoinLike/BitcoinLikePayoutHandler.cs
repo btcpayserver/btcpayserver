@@ -99,7 +99,7 @@ public class BitcoinLikePayoutHandler : IPayoutHandler, IHasNetwork
         {
             if (destination.StartsWith($"{Network.NBitcoinNetwork.UriScheme}:", StringComparison.OrdinalIgnoreCase))
             {
-                return Task.FromResult<(IClaimDestination, string)>((new UriClaimDestination(new BitcoinUrlBuilder(destination, Network.NBitcoinNetwork)), null));
+                return Task.FromResult<(IClaimDestination, string)>((new UriClaimDestination(Bip21Uri.Parse(destination, Network.NBitcoinNetwork)), null));
             }
 
             return Task.FromResult<(IClaimDestination, string)>((new AddressClaimDestination(BitcoinAddress.Create(destination, Network.NBitcoinNetwork)), null));

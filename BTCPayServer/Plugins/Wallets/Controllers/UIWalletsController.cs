@@ -1521,7 +1521,7 @@ namespace BTCPayServer.Controllers
             vm.Outputs ??= new();
             try
             {
-                var uriBuilder = new NBitcoin.Payment.BitcoinUrlBuilder(bip21, network.NBitcoinNetwork);
+                var uriBuilder = Bip21Uri.Parse(bip21, network.NBitcoinNetwork);
                 var output = new WalletSendModel.TransactionOutput
                 {
                     Amount = uriBuilder.Amount?.ToDecimal(MoneyUnit.BTC),

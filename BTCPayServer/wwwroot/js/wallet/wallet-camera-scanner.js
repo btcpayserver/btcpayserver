@@ -6,11 +6,16 @@ window.addEventListener("load", () => {
             document.getElementById("BIP21").value = data;
             document.getElementById("SendForm").submit();
         } else if (bip21 && bip21.length >= 2) {
-            document.querySelector(`[name="Outputs[${outputIndex}].DestinationAddress"]`).value = bip21[1];
-            if (bip21.length === 3) {
-                const p = new URLSearchParams(bip21[2]);
-                if (p.has('amount')) {
-                    document.querySelector(`[name="Outputs[${outputIndex}].Amount"]`).value = p.get('amount');
+            // BIP 321: query keys are case-insensitive, and a URI with a
+            // req- parameter we do not implement is invalid as a whole.
+            const params = bip21.length === 3 && bip21[2]
+                ? [...new URLSearchParams(bip21[2])].map(([k, v]) => [k.toLowerCase(), v])
+                : [];
+            if (!params.some(([k]) => k.startsWith('req-'))) {
+                document.querySelector(`[name="Outputs[${outputIndex}].DestinationAddress"]`).value = bip21[1];
+                const amount = params.find(([k]) => k === 'amount');
+                if (amount) {
+                    document.querySelector(`[name="Outputs[${outputIndex}].Amount"]`).value = amount[1];
                 }
             }
         } else {

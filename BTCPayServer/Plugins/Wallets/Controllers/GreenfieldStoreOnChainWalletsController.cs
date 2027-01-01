@@ -452,7 +452,7 @@ namespace BTCPayServer.Controllers.Greenfield
                 var address = string.Empty;
                 try
                 {
-                    bip21 = new BitcoinUrlBuilder(destination.Destination, network.NBitcoinNetwork);
+                    bip21 = Bip21Uri.Parse(destination.Destination, network.NBitcoinNetwork);
                     amount ??= bip21.Amount?.GetValue(network);
                     if (bip21.Address is null)
                         request.AddModelError(transactionRequest => transactionRequest.Destinations[index],

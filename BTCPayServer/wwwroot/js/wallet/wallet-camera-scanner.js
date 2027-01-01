@@ -44,7 +44,8 @@ window.addEventListener("load", () => {
 
     function showInvalidPaymentLinkMessage() {
         document.getElementById('invalidPaymentLinkMessage')?.remove();
-        const message = document.getElementById('BIP21')?.dataset.invalidLinkMessage
+        const bip21Input = document.getElementById('BIP21');
+        const message = bip21Input?.dataset.invalidLinkMessage
             || 'The provided BIP21 payment URI was malformed';
         const alert = document.createElement('div');
         alert.id = 'invalidPaymentLinkMessage';
@@ -55,6 +56,7 @@ window.addEventListener("load", () => {
         close.type = 'button';
         close.className = 'btn-close';
         close.setAttribute('data-bs-dismiss', 'alert');
+        close.setAttribute('aria-label', bip21Input?.dataset.closeLabel || 'Close');
         alert.appendChild(close);
         const form = document.getElementById('SendForm');
         if (form) {

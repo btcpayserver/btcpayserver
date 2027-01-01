@@ -44,19 +44,34 @@ public class Bip21UriTests
     public void FirstRepeatOfOtherKeysWins()
     {
         // BitcoinUrlBuilder stores parameters in a dictionary and rejects
-        // duplicates, so repeated non-singleton keys must not reach it:
-        // the first occurrence wins. Lower-casing also must not turn
-        // case-distinct unknown keys (foo/FOO) into a rejected link.
+        // duplicates, so an exact repeat of a non-singleton key must not
+        // reach it: the first occurrence wins. Keys this code does not
+        // read are not renamed, though: case-distinct unknown keys
+        // (foo/FOO) named two distinct parameters before normalization
+        // existed, and they still do.
         var address = Address;
         var uri = $"bitcoin:{address}?amount=0.5&lightning=lnbc1aaa&lightning=lnbc1bbb&foo=1&FOO=2";
         Assert.Equal(
-            $"bitcoin:{address}?amount=0.5&lightning=lnbc1aaa&foo=1",
+            $"bitcoin:{address}?amount=0.5&lightning=lnbc1aaa&foo=1&FOO=2",
             Bip21Uri.NormalizeQueryKeys(uri));
 
         var parsed = Bip21Uri.Parse(uri, Network.RegTest);
         Assert.Equal(Money.Coins(0.5m), parsed.Amount);
         Assert.Equal("lnbc1aaa", parsed.UnknownParameters["lightning"]);
         Assert.Equal("1", parsed.UnknownParameters["foo"]);
+        Assert.Equal("2", parsed.UnknownParameters["FOO"]);
+    }
+
+    [Fact]
+    public void PayoutKeyIsRecognizedInAnyCasing()
+    {
+        // The wallet send form reads the payout id out of
+        // UnknownParameters by name, so "payout" is normalized like the
+        // singletons. It is not a singleton itself: a repeat keeps the
+        // first value instead of rejecting the link.
+        var address = Address;
+        var parsed = Bip21Uri.Parse($"bitcoin:{address}?amount=0.5&PAYOUT=first&payout=second", Network.RegTest);
+        Assert.Equal("first", parsed.UnknownParameters["payout"]);
     }
 
     [Fact]
@@ -64,7 +79,8 @@ public class Bip21UriTests
     {
         var parsed = Bip21Uri.Parse($"bitcoin:{Address}?amount=0.5&BC-AMOUNT=0.6", Network.RegTest);
         Assert.Equal(Money.Coins(0.5m), parsed.Amount);
-        Assert.Equal("0.6", parsed.UnknownParameters["bc-amount"]);
+        // Not a key this code reads, so it keeps its spelling.
+        Assert.Equal("0.6", parsed.UnknownParameters["BC-AMOUNT"]);
     }
 
     [Theory]

@@ -9,9 +9,13 @@ window.addEventListener("load", () => {
             // BIP 321: query keys are case-insensitive. A URI with a req-
             // parameter we do not implement is invalid as a whole, and so
             // is one that repeats a singleton key (amount/label/message/
-            // pop) in any casing: filling in one of two amounts would be
-            // guessing. Reject those with a visible message instead of
-            // silently keeping the previous destination and amount.
+            // pop/payout) in any casing: filling in one of two amounts
+            // would be guessing, and two payout values name two different
+            // payouts, matching the server parser where payout is also a
+            // singleton. Reject before touching the row, so the previous
+            // destination and amount stay in place. Reject those with a
+            // visible message instead of silently keeping the previous
+            // destination and amount.
             // Unknown keys, repeats included, do not block the scan.
             // The fragment is not part of the query (the server parser
             // separates it too), so req- text after '#' must not reject
@@ -20,7 +24,7 @@ window.addEventListener("load", () => {
             const params = query
                 ? [...new URLSearchParams(query)].map(([k, v]) => [k.toLowerCase(), v])
                 : [];
-            const singletons = ['amount', 'label', 'message', 'pop'];
+            const singletons = ['amount', 'label', 'message', 'pop', 'payout'];
             const seen = new Set();
             let invalid = false;
             for (const [k] of params) {

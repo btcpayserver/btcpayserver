@@ -41,15 +41,22 @@ public class Bip21UriTests
     }
 
     [Fact]
-    public void UnknownAndPaymentInstructionRepeatsArePreserved()
+    public void FirstRepeatOfOtherKeysWins()
     {
-        // Only the singletons are rejected here; other keys, repeats
-        // included, pass through for the parser's own semantics.
+        // BitcoinUrlBuilder stores parameters in a dictionary and rejects
+        // duplicates, so repeated non-singleton keys must not reach it:
+        // the first occurrence wins. Lower-casing also must not turn
+        // case-distinct unknown keys (foo/FOO) into a rejected link.
         var address = Address;
         var uri = $"bitcoin:{address}?amount=0.5&lightning=lnbc1aaa&lightning=lnbc1bbb&foo=1&FOO=2";
         Assert.Equal(
-            $"bitcoin:{address}?amount=0.5&lightning=lnbc1aaa&lightning=lnbc1bbb&foo=1&foo=2",
+            $"bitcoin:{address}?amount=0.5&lightning=lnbc1aaa&foo=1",
             Bip21Uri.NormalizeQueryKeys(uri));
+
+        var parsed = Bip21Uri.Parse(uri, Network.RegTest);
+        Assert.Equal(Money.Coins(0.5m), parsed.Amount);
+        Assert.Equal("lnbc1aaa", parsed.UnknownParameters["lightning"]);
+        Assert.Equal("1", parsed.UnknownParameters["foo"]);
     }
 
     [Fact]

@@ -19,10 +19,13 @@ namespace BTCPayServer.Data
     /// "amount", "label", "message" and "pop" are singletons: writing one
     /// twice, in any casing, is ambiguous (which amount would the payer
     /// mean?), so it is rejected instead of silently keeping one of them.
-    /// Any other key is passed through untouched, repeats included, so
-    /// unknown and payment-instruction parameters keep the parser's own
-    /// semantics; scoped keys such as "bc-amount" are not the singleton
-    /// "amount" and are left alone apart from lower-casing.
+    /// For any other key the first occurrence wins and later repeats are
+    /// dropped: BitcoinUrlBuilder stores parameters in a dictionary and
+    /// rejects duplicates, so passing repeats through would make the whole
+    /// link fail, and lower-casing must not turn case-distinct unknown
+    /// keys ("foo=1&amp;FOO=2") into such a rejection. Scoped keys such as
+    /// "bc-amount" are not the singleton "amount" and are left alone apart
+    /// from lower-casing.
     /// </summary>
     public static class Bip21Uri
     {
@@ -48,7 +51,7 @@ namespace BTCPayServer.Data
                 : uri.Substring(queryStart + 1);
             var fragment = fragmentStart >= 0 ? uri.Substring(fragmentStart) : string.Empty;
 
-            var seenSingletons = new HashSet<string>(StringComparer.Ordinal);
+            var seenKeys = new HashSet<string>(StringComparer.Ordinal);
             var pairs = new List<string>();
             foreach (var pair in query.Split('&'))
             {
@@ -57,8 +60,12 @@ namespace BTCPayServer.Data
                 var equals = pair.IndexOf('=');
                 var key = equals >= 0 ? pair.Substring(0, equals) : pair;
                 var normalizedKey = key.ToLowerInvariant();
-                if (SingletonKeys.Contains(normalizedKey) && !seenSingletons.Add(normalizedKey))
-                    throw new FormatException($"Duplicate '{normalizedKey}' parameter in BIP21 URI");
+                if (!seenKeys.Add(normalizedKey))
+                {
+                    if (SingletonKeys.Contains(normalizedKey))
+                        throw new FormatException($"Duplicate '{normalizedKey}' parameter in BIP21 URI");
+                    continue;
+                }
                 pairs.Add(equals >= 0 ? normalizedKey + pair.Substring(equals) : normalizedKey);
             }
 

@@ -855,10 +855,17 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "derivationScheme": {
-                                        "type": "string",
-                                        "description": "The derivation scheme",
-                                        "example": "xpub..."
+                                    "config": {
+                                        "description": "The derivation scheme, or an object with the derivation scheme and its settings",
+                                        "oneOf": [
+                                            {
+                                                "type": "string",
+                                                "example": "xpub..."
+                                            },
+                                            {
+                                                "$ref": "#/components/schemas/OnChainPaymentMethodBaseData"
+                                            }
+                                        ]
                                     }
                                 }
                             }

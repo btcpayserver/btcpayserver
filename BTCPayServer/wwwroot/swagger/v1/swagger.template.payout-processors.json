@@ -238,7 +238,7 @@
                 "security": [
                     {
                         "API_Key": [
-                            "btcpay.store.canviewstoresettings"
+                            "btcpay.store.canmodifystoresettings"
                         ],
                         "Basic": []
                     }
@@ -359,14 +359,14 @@
                 "security": [
                     {
                         "API_Key": [
-                            "btcpay.store.canviewstoresettings"
+                            "btcpay.store.canmodifystoresettings"
                         ],
                         "Basic": []
                     }
                 ]
             }
         },
-        "/api/v1/stores/{storeId}/payout-processors/OnChainAutomatedTransferSenderFactory": {
+        "/api/v1/stores/{storeId}/payout-processors/OnChainAutomatedPayoutSenderFactory": {
             "get": {
                 "tags": [
                     "Stores (Payout Processors)"
@@ -389,57 +389,6 @@
                                     "items": {
                                         "$ref": "#/components/schemas/OnChainAutomatedTransferSettings"
                                     }
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "If you are authenticated but forbidden to view the specified store"
-                    },
-                    "404": {
-                        "description": "The key is not found for this store"
-                    }
-                },
-                "security": [
-                    {
-                        "API_Key": [
-                            "btcpay.store.canviewstoresettings"
-                        ],
-                        "Basic": []
-                    }
-                ]
-            },
-            "put": {
-                "tags": [
-                    "Stores (Payout Processors)"
-                ],
-                "summary": "Update configured store onchain automated payout processors",
-                "parameters": [
-                    {
-                        "$ref": "#/components/parameters/StoreId"
-                    }
-                ],
-                "description": "Update configured store onchain automated payout processors",
-                "operationId": "GreenfieldStoreAutomatedOnChainPayoutProcessorsController_UpdateStoreOnChainAutomatedTransferSenderFactory",
-                "requestBody": {
-                    "x-name": "request",
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/UpdateOnChainAutomatedTransferSettings"
-                            }
-                        }
-                    },
-                    "required": true,
-                    "x-position": 1
-                },
-                "responses": {
-                    "200": {
-                        "description": "configured processor",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OnChainAutomatedTransferSettings"
                                 }
                             }
                         }
@@ -542,11 +491,6 @@
                             }
                         ]
                     },
-                    "cancelPayoutAfterFailures": {
-                        "description": "How many failures should the processor tolerate before cancelling the payout",
-                        "type": "number",
-                        "nullable": true
-                    },
                     "processNewPayoutsInstantly": {
                         "description": "Skip the interval when ane eligible payout has been approved (or created with pre-approval)",
                         "type": "boolean",
@@ -569,11 +513,6 @@
                             }
                         ]
                     },
-                    "cancelPayoutAfterFailures": {
-                        "description": "How many failures should the processor tolerate before cancelling the payout",
-                        "type": "number",
-                        "nullable": true
-                    },
                     "processNewPayoutsInstantly": {
                         "description": "Skip the interval when ane eligible payout has been approved (or created with pre-approval)",
                         "type": "boolean",
@@ -585,7 +524,7 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                    "feeTargetBlock": {
+                    "feeBlockTarget": {
                         "type": "number",
                         "description": "How many blocks should the fee rate calculation target to confirm in. Set to 1 if not provided",
                         "nullable": true
@@ -619,7 +558,7 @@
                     "payoutMethodId": {
                         "$ref": "#/components/schemas/PayoutMethodId"
                     },
-                    "feeTargetBlock": {
+                    "feeBlockTarget": {
                         "type": "number",
                         "description": "How many blocks should the fee rate calculation target to confirm in."
                     },
